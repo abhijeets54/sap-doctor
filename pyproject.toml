@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sap-doctor"
+description = "An AI agent that finds the cause of errors in SAP, in any module, and fixes them on the screen after your approval"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dynamic = ["version"]
+dependencies = []                          # Python's own library is enough
+keywords = ["sap", "sap-gui", "mcp", "agent", "troubleshooting"]
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+]
+
+[project.optional-dependencies]
+chat = ["anthropic>=2.25"]                 # only for "sap-doctor chat" with Claude
+
+[project.urls]
+Homepage = "https://github.com/abhijeets54/sap-doctor"
+
+[project.scripts]
+sap-doctor = "sapdoctor.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "sapdoctor.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+sapdoctor = ["guides/*", "worker/*.ps1", "worker/*.cmd"]

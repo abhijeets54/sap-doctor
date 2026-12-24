@@ -1,0 +1,205 @@
+# Common messages and the first place to look. A hint is shown only if this system's own message text contains
+# "if_text_has", so a number that means something else in another release gives no hint.
+
+[[hint]]
+class = "00"
+number = "055"
+if_text_has = "required"
+area = "start"
+check = "A required field is blank. doctor_look_at_screen lists blank inputs that are required."
+
+[[hint]]
+class = "00"
+number = "058"
+if_text_has = "does not exist"
+area = "start"
+check = "The variables name the value and the check table. Read that table with exactly this key."
+
+[[hint]]
+class = "00"
+number = "344"
+if_text_has = "batch input"
+area = "interfaces"
+check = "An unexpected screen came up in batch input. Run the session in the foreground to see which one."
+
+[[hint]]
+class = "S#"
+number = "077"
+if_text_has = "authorized"
+area = "system"
+check = "SU53 with the same user right after the failure. The security team decides."
+
+[[hint]]
+class = "00"
+number = "172"
+if_text_has = "authorized"
+area = "system"
+check = "SU53 with the same user right after the failure. The security team decides."
+
+[[hint]]
+class = "MC"
+number = "601"
+if_text_has = "locked"
+area = "system"
+check = "SM12 shows who holds the lock. If that user still works on it, wait. Nothing is broken."
+
+[[hint]]
+class = "NR"
+number = "751"
+if_text_has = "does not exist"
+area = "system"
+check = "NRIV with the object, subobject and interval from the variables. Often the new year or a new organization has no interval yet."
+
+[[hint]]
+class = "E0"
+number = "337"
+if_text_has = "partner profile"
+area = "interfaces"
+check = "EDP21 with the sender, partner type, message type, code and function of the IDoc in EDIDC. All of them must match."
+
+[[hint]]
+class = "V1"
+number = "382"
+if_text_has = "not defined for sales org"
+area = "sales"
+check = "MVKE with the material, sales organization and distribution channel, and MAKT for the text in that language."
+
+[[hint]]
+class = "VL"
+number = "150"
+if_text_has = "available"
+area = "sales"
+check = "VBEP for the confirmed quantity, MARD for the stock, MD04 for what else needs it."
+
+[[hint]]
+class = "VL"
+number = "248"
+if_text_has = "schedule line"
+area = "sales"
+check = "VBEP: EDATU, BMENG and LIFSP. The date may be after the selection date, nothing confirmed, or blocked. Then VBAK-LIFSK."
+
+[[hint]]
+class = "VF"
+number = "051"
+if_text_has = "account determination"
+area = "sales"
+check = "doctor_diagnose_billing with the billing document number."
+
+[[hint]]
+class = "M3"
+number = "305"
+if_text_has = "does not exist"
+area = "purchasing"
+check = "MARA with the material number, with leading zeros if it is a number."
+
+[[hint]]
+class = "M3"
+number = "351"
+if_text_has = "not maintained in plant"
+area = "purchasing"
+check = "MARC with material and plant."
+
+[[hint]]
+class = "M7"
+number = "001"
+if_text_has = "does not exist"
+area = "purchasing"
+check = "The variables name the table and its key. Read exactly that row."
+
+[[hint]]
+class = "M7"
+number = "021"
+if_text_has = "deficit"
+area = "purchasing"
+check = "MARD with material, plant and storage location; MCHB for batches; MSKA for sales order stock. The stock may be in another place or stock type."
+
+[[hint]]
+class = "M7"
+number = "022"
+if_text_has = "exceeded"
+area = "purchasing"
+check = "EKPO: MENGE, UEBTO, UEBTK; EKBE for receipts so far."
+
+[[hint]]
+class = "M7"
+number = "053"
+if_text_has = "only possible in periods"
+area = "purchasing"
+check = "MARV with the company code, against the posting date."
+
+[[hint]]
+class = "M8"
+number = "147"
+if_text_has = "account determination"
+area = "purchasing"
+check = "T030 with the chart of accounts and transaction key from the variables; T001K for the grouping code; MBEW for the valuation class."
+
+[[hint]]
+class = "F5"
+number = "201"
+if_text_has = "not open"
+area = "finance"
+check = "T001-OPVAR of the company code, then T001B with BUKRS = that variant for account type + and the type of the line."
+
+[[hint]]
+class = "F5"
+number = "263"
+if_text_has = "difference"
+area = "finance"
+check = "The items to clear and the tolerance groups in T043G. Finance decides what to do with the difference."
+
+[[hint]]
+class = "F5"
+number = "702"
+if_text_has = "balance"
+area = "finance"
+check = "Debit and credit of the document that was meant to be posted. In an interface the source is incomplete or rounded."
+
+[[hint]]
+class = "F5"
+number = "808"
+if_text_has = "required field"
+area = "finance"
+check = "SKB1-FSTAG of the account, T001-FSTVA of the company code, T004F for that group."
+
+[[hint]]
+class = "FF"
+number = "753"
+if_text_has = "tax"
+area = "finance"
+check = "T007A with the tax procedure of the country (T005-KALSM) and the tax code; T030K for its account."
+
+[[hint]]
+class = "GLT2"
+number = "201"
+if_text_has = "balancing field"
+area = "finance"
+check = "The master record that should give the profit center or segment of the line: MARC, CSKS, AUFK or VBAP."
+
+[[hint]]
+class = "KI"
+number = "235"
+if_text_has = "co object"
+area = "finance"
+check = "CSKB for the cost element, TKA3A for a default cost center, and the account assignment in the source document."
+
+[[hint]]
+class = "SG"
+number = "105"
+if_text_has = "rate"
+area = "finance"
+check = "TCURR with rate type and both currencies. Dates are stored inverted, so read all rows of the pair."
+
+[[hint]]
+class = "KS"
+number = "133"
+if_text_has = "cost center"
+area = "finance"
+check = "CSKS with controlling area and cost center: DATAB and DATBI against the posting date."
+
+[[hint]]
+class = "FINS_ACDOC_CUST"
+number = "201"
+if_text_has = "ledger"
+area = "finance"
+check = "FINSC_LD_CMP for the leading ledger: a company code with a blank currency type or accounting principle, often a new one. It stops the postings of all company codes."
