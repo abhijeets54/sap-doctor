@@ -10,7 +10,7 @@ from unittest import mock
 from sapdoctor import chat
 from sapdoctor.settings import Settings
 from tests.company import REQUEST
-from tests.test_fixes import Fixing
+from tests.test_fixes import HELP, Fixing
 
 try:
     import anthropic
@@ -60,7 +60,12 @@ def like_openai(turn, n) -> tuple[str, bytes]:
 def like_claude(turn, n) -> tuple[str, bytes]:
     blocks = [({"type": "thinking", "thinking": "", "signature": ""}, [{"type": "thinking_delta", "thinking": "I look first."},
                                                                       {"type": "signature_delta", "signature": "s"}])]
-    if isinstance(turn, str):
+    if isinstance(turn, dict):                                                 # a search that pauses
+        blocks += [({"type": "server_tool_use", "id": f"srvtoolu_{n}", "name": "web_search", "input": {}},
+                    [{"type": "input_json_delta", "partial_json": json.dumps(turn)}]),
+                   ({"type": "web_search_tool_result", "tool_use_id": f"srvtoolu_{n}", "content": [
+                       {"type": "web_search_result", "url": HELP["url"], "title": HELP["title"], "encrypted_content": "x"}]}, [])]
+    elif isinstance(turn, str):
         blocks.append(({"type": "text", "text": ""}, [{"type": "text_delta", "text": t} for t in (turn[:9], turn[9:])]))
     else:
         blocks += [({"type": "tool_use", "id": f"toolu_{n}_{i}", "name": name, "input": {}},
@@ -73,12 +78,15 @@ def like_claude(turn, n) -> tuple[str, bytes]:
         events += [{"type": "content_block_start", "index": i, "content_block": block},
                    *({"type": "content_block_delta", "index": i, "delta": d} for d in deltas), {"type": "content_block_stop", "index": i}]
     events += [{"type": "message_delta", "delta": {"stop_reason": "refusal" if turn == "REFUSED" else
+                                                   "pause_turn" if isinstance(turn, dict) else
                                                    "end_turn" if isinstance(turn, str) else "tool_use", "stop_sequence": None},
                 "usage": {"output_tokens": 9}}, {"type": "message_stop"}]
     return "text/event-stream", "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events).encode()
 
 
 class Talking(Fixing):
+    look_up = True
+
     def talk(self, script, *typed, speak=like_openai, **own) -> str:
         """Everything that the terminal shows while the user types these lines."""
         self.model = Model(script, speak)
@@ -93,7 +101,7 @@ class Talking(Fixing):
                 raise line
             return line
         own = {"provider": "openai", "address": self.model.address, "model": "local", **own}
-        settings = Settings(self.tmp, change_systems=("S4D/100",), chat=own)
+        settings = Settings(self.tmp, change_systems=("S4D/100",), chat=own, look_up=self.look_up)
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), mock.patch.object(chat.Here, "ask_user", staticmethod(ask)):
             self.assertEqual(chat.chat(settings, ask, self.link), 0)
@@ -104,7 +112,7 @@ class Talking(Fixing):
         return json.loads(self.model.asked[request]["messages"][-back]["content"])
 
     FIX = {"what": "Open period 12/2026 in variant 1000", "retest": "Post the invoice again", "undo": "Set it back to 011",
-           "transactions": ["OB52"], "transport": REQUEST, "entries": [
+           "transactions": ["OB52"], "transport": REQUEST, "sources": [HELP], "entries": [
                {"action": "change", "table": "T001B", "key": Fixing.PERIOD, "values": {"TOPE1": "012"}, "sources": {"TOPE1": "user"}}]}
 
     def fixing(self) -> list:
@@ -192,6 +200,25 @@ class WithClaude(Talking):
         for part in "did not accept your key", "There is no model claude-opus-5-6", "declined to answer", "Good.":
             self.assertIn(part, text)
         self.assertEqual([m["content"] for m in self.model.asked[3]["messages"]], ["a", "b", "d"])
+
+    def test_it_searches_the_web_and_goes_on_after_a_pause(self):
+        text = self.talk([{"query": "SAP F5 201"}, "OB52 opens it."], "Look it up")
+        self.assertIn("[web search: SAP F5 201]\n", text)
+        self.assertIn("OB52 opens it.", text)
+        first, second = self.model.asked
+        self.assertEqual([m["role"] for m in second["messages"]], ["user", "assistant"])                # resumed without a new message
+        self.assertEqual([b["type"] for b in second["messages"][1]["content"]], ["thinking", "server_tool_use", "web_search_tool_result"])
+        web = [t for t in first["tools"] if t["name"].startswith("web_")]
+        self.assertEqual([t["allowed_callers"] for t in web], [["direct"], ["direct"]])
+        self.assertEqual(web[1]["url_sources"], {"client_tool_results": {"type": "none"}})             # no address that was read in SAP
+
+    def test_a_search_that_never_ends(self):
+        self.assertIn("does not end", self.talk([{"query": "x"}] * (chat.PAUSES + 1), "Look it up"))
+
+    def test_no_web_search_if_the_user_switched_it_off(self):
+        self.look_up = False
+        self.talk(["Hi."], "Hello")
+        self.assertFalse([t for t in self.model.asked[0]["tools"] if t["name"].startswith("web_")])
 
     def test_other_models_get_only_what_they_know(self):
         self.talk(["Hi."], "Hello", model="claude-haiku-4-5", effort="")

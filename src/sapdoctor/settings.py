@@ -30,6 +30,7 @@ class Settings:
     table_transaction: str = "SE16N"
     blocked_tables: tuple[str, ...] = ()
     display_transactions: tuple[str, ...] = ()    # more transactions of your own that only show something
+    look_up: bool = True                          # every fix is looked up on the web first
     max_rows: int = 200
     max_reads_per_case: int = 60
     max_reads_per_diagnosis: int = 25
@@ -67,7 +68,7 @@ class Settings:
                    frozenset(name for name in EXTRAS if fixes.get(name) is True),
                    str(reading.get("table_transaction", "SE16N")).upper(),
                    tuple(str(t).upper() for t in reading.get("blocked_tables", [])),
-                   tuple(str(t).upper() for t in reading.get("display_transactions", [])),
+                   tuple(str(t).upper() for t in reading.get("display_transactions", [])), reading.get("look_up") is not False,
                    min(max(int(limits.get("rows", 200)), 1), 500),
                    min(max(int(limits.get("reads_per_case", 60)), 1), 300),
                    min(max(int(limits.get("reads_per_diagnosis", 25)), 1), 40),
@@ -102,6 +103,7 @@ hr_data = false              # true: also reading and changing personnel and pay
 table_transaction = "SE16N"  # or your own copy of it, such as "ZSE16N"
 blocked_tables = []          # tables that SAP Doctor must not read
 display_transactions = []    # more transactions that only show something, such as "ZSTATUS"
+look_up = true               # look every fix up on the web first, in SAP's documentation and the SAP Community. false: no web search
 
 [limits]
 rows = 200                   # most rows of one read

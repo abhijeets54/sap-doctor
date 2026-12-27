@@ -12,6 +12,7 @@ import os
 import secrets
 import subprocess
 import sys
+import webbrowser
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from .cases import HEADLINE
 from .errors import Refused
 from .plans import USER, describe
 from .settings import Settings
+from .sources import NOTHING, lines
 
 APPROVED, REJECTED, WAITING, EXPIRED = "approved", "rejected", "waiting", "expired"
 HOURS = 12
@@ -51,6 +53,8 @@ def fix_text(plan: dict, case: dict) -> str:
     if plan.get("extension"):
         out += ["", "NEW: SAP asked for more than you approved. Only this is added:", *addition(plan["extension"], case), "",
                 "What you approved before:"]
+    if looked_up := lines(plan):
+        out += ["", *looked_up]
     if plan["entries"]:
         out += ["", "Changes"]
         for e in plan["entries"]:
@@ -217,12 +221,17 @@ def in_window(approvals: Approvals, fix_id: str) -> int:
     bar.pack(side="bottom", fill="x")
     box = scrolledtext.ScrolledText(root, wrap="word", font=("Consolas", 10), padx=12, pady=10, relief="flat")
     box.insert("1.0", fix_text(kept["plan"], kept["case"]))
-    for word in ("SUGGESTED BY THE ASSISTANT, please check it", "PRODUCTIVE client", "NEW: SAP asked for more"):
+    for word in ("SUGGESTED BY THE ASSISTANT, please check it", "PRODUCTIVE client", "NEW: SAP asked for more", NOTHING):
         at = "1.0"
         while at := box.search(word, at, "end"):
             box.tag_add("care", at, f"{at}+{len(word)}c")
             at = f"{at}+{len(word)}c"
     box.tag_config("care", foreground="#b00020", font=("Consolas", 10, "bold"))
+    for n, source in enumerate(kept["plan"].get("sources") or []):                # a click opens the page in the browser
+        if at := box.search(source["url"], "1.0", "end"):
+            box.tag_add(f"page{n}", at, f"{at}+{len(source['url'])}c")
+            box.tag_config(f"page{n}", foreground="#0b57d0", underline=True)
+            box.tag_bind(f"page{n}", "<Button-1>", lambda _, url=source["url"]: webbrowser.open(url))
     box.config(state="disabled")
     box.pack(fill="both", expand=True, padx=14)
     chosen = []

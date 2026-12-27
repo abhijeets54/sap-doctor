@@ -1,7 +1,7 @@
 # Fixing: the way through SAP screens
 
 Read this before doctor_propose_fix. The user approves a fix as a whole, so put everything SAP will need into it at once.
-Then they decide only once.
+Then they decide only once. Look the fix up on the web first (guide sources), and give the pages in sources.
 
 If the cause is a setting or master data and the failed document has to be processed again, both belong in the same fix. For an
 invoice without revenue accounts: transactions VKOA and VF02, the entries, the invoice number in other_values, the button Release to

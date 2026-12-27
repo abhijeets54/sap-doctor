@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -26,6 +27,11 @@ STEPS = 60                              # tool calls for one message of the user
 # These write short notes between their steps when they are asked to.
 WITH_NOTES = ("claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-fable-5", "claude-mythos-5")
 LOST = "NO_ANSWER"
+PAUSES = 10                             # how often a search of the model may go on after a pause
+# Claude's own web search. It opens only pages that it found, or that the user named; never an address that was read in SAP.
+WEB = [{"type": "web_search_20260318", "name": "web_search", "max_uses": 8, "allowed_callers": ["direct"]},
+       {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 6, "max_content_tokens": 20000, "allowed_callers": ["direct"],
+        "url_sources": {"client_tool_results": {"type": "none"}}}]
 
 
 @dataclass
@@ -47,7 +53,7 @@ class Claude:
         self.api, self.model, self.messages = anthropic, own.get("model") or "claude-opus-5-6", []
         key = os.environ.get(own.get("key_from") or "ANTHROPIC_API_KEY")
         self.client = anthropic.Anthropic(**{k: v for k, v in (("api_key", key), ("base_url", own.get("address"))) if v})
-        self.tools = [{"name": n, "description": d, "input_schema": s, "eager_input_streaming": True} for n, (d, s, _) in tools().items()]
+        self.tools = [{"name": n, "description": d, "input_schema": s, "eager_input_streaming": True} for n, (d, s, _) in tools().items()] + (WEB if own.get("look_up") else [])
         self.more = {"output_config": {"effort": own["effort"]}} if own.get("effort") else {}
         self.betas = ["server-side-fallback-2026-07-01"]
         if self.model.startswith(WITH_NOTES):
@@ -69,8 +75,8 @@ class Claude:
 
     def think(self, say) -> list[Call]:
         """One answer of the model. Its text goes to say() as it arrives; what it wants to do comes back."""
-        api = self.api
-        for attempt in range(3):
+        api, unread, pauses = self.api, 0, 0
+        while True:
             said = False
             try:
                 with self.client.beta.messages.stream(
@@ -81,18 +87,27 @@ class Claude:
                         if words:
                             say(words)
                             said = True
-                        elif said and event.type == "content_block_stop":
-                            say("\n")
-                            said = False
+                        elif event.type == "content_block_stop":
+                            if said:
+                                say("\n")
+                                said = False
+                            if event.content_block.type == "server_tool_use":            # the user sees what goes out
+                                self._searches(event.content_block, say)
                     done = stream.get_final_message()
-                return self._understood(done)
+                calls = self._understood(done)
+                if done.stop_reason != "pause_turn":
+                    return calls
+                pauses += 1                                      # the search goes on where it stopped
+                if pauses > PAUSES:
+                    raise ReadFailed(LOST, "The search on the web does not end. Type new to start again; the open case is kept.")
             except TypeError as exc:
                 if "authentication" not in str(exc):
                     raise
                 raise Refused("NO_KEY", "There is no access to Claude yet. Sign in once with  ant auth login  or put a key into the "
                                         "environment variable ANTHROPIC_API_KEY.") from None
             except ValueError:                                   # a tool call that is no JSON: ask for the same answer again
-                if attempt == 2:
+                unread += 1
+                if unread == 3:
                     raise ReadFailed(LOST, "Claude's answer could not be read. Say it again.") from None
             except (api.AuthenticationError, api.PermissionDeniedError) as exc:
                 raise ReadFailed(LOST, f"Claude did not accept your key: {exc.message}") from None
@@ -101,10 +116,16 @@ class Claude:
             except api.RateLimitError:
                 raise ReadFailed(LOST, "Too many requests for your key. Wait a minute, then say it again.") from None
             except api.APIStatusError as exc:
-                raise ReadFailed(LOST, f"Claude answered with an error: {exc.message}") from None
+                off = " To work without the web, set look_up = false under [reading] in the settings." \
+                    if re.search(r"web.?(search|fetch)", str(exc.message)) else ""
+                raise ReadFailed(LOST, f"Claude answered with an error: {exc.message}{off}") from None
             except api.APIConnectionError:
                 raise ReadFailed(LOST, "Claude cannot be reached. Check the internet connection, then say it again.") from None
-        return []
+
+    @staticmethod
+    def _searches(block, say) -> None:
+        asked = block.input or {}
+        say(f"[{block.name.replace('_', ' ')}: {asked.get('query') or asked.get('url') or ''}]\n")
 
     def _understood(self, done) -> list[Call]:
         if done.stop_reason == "refusal":
@@ -223,7 +244,7 @@ class Conversation:
 
 def chat(settings: Settings, ask=input, link=None) -> int:
     from .cli import Progress
-    own = dict(settings.chat)
+    own = {**settings.chat, "look_up": settings.look_up}
     kind = Compatible if own.get("provider") == "openai" else Claude
     settings = replace(settings, approval="terminal")
     doctor = Doctor(settings, link)

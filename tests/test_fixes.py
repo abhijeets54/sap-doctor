@@ -12,6 +12,9 @@ from tests.base import SapTest
 from tests.company import FAULTY, REQUEST, SAVED, button, columns, question
 
 
+HELP = {"title": "Open and Close Posting Periods", "url": "https://help.sap.com/docs/periods", "says": "OB52 opens a period, S/4HANA 2023"}
+
+
 class Fixing(SapTest):
     PERIOD = {"RRCTY": "0", "BUKRS": "1000", "MKOAR": "+", "BKONT": "ZZZZZZZZZZ"}
 
@@ -33,7 +36,7 @@ class Fixing(SapTest):
                  "sources": {"TOPE1": "user"}, **kw.pop("entry", {})}
         return self.doc.propose_fix(**{
             "what": "Open period 12/2026 in variant 1000", "retest": "Post the invoice in FB50 again", "undo": "Set it back to 011",
-            "transactions": ["OB52"], "entries": [entry], "transport": REQUEST, **kw})
+            "transactions": ["OB52"], "entries": [entry], "transport": REQUEST, "sources": [HELP], **kw})
 
     def started(self, **kw) -> dict:
         self.period_case()
@@ -48,9 +51,63 @@ class Fixing(SapTest):
     def accounts(self, *keys, **kw) -> dict:
         return self.doc.propose_fix(**{
             "what": "Add revenue accounts for sales organization 2000", "retest": f"Release {FAULTY} in VF02", "undo": "Delete the entries",
-            "transactions": ["VKOA"], "transport": REQUEST, "saves": 1, "entries": [
+            "transactions": ["VKOA"], "transport": REQUEST, "saves": 1, "sources": [HELP], "entries": [
                 {"action": "add", "table": "C005", "key": {"KAPPL": "V", "KSCHL": "KOFI", "KTOPL": "INT", "VKORG": "2000", "KVSL1": k},
                  "values": {"SAKN1": a}, "sources": {"SAKN1": "user"}} for k, a in keys], **kw})
+
+
+class LookedUp(Fixing):
+    """Every fix is looked up on the web first, and the user sees where."""
+    BLOG = {"title": "Period closed?", "url": "https://community.sap.com/t5/x/ba-p/1", "says": "Look at account type +"}
+    FAKE = {"title": "Notes", "url": "https://sap.com.example.org/help", "says": "Same solution"}
+
+    def shown(self) -> str:
+        kept = self.doc.fixer.approvals.stored(self.doc.fixer.approvals.newest())
+        return fix_text(kept["plan"], kept["case"])
+
+    def test_no_fix_without_looking_it_up(self):
+        self.period_case()
+        said = self.refused("LOOK_IT_UP", self.propose_period, sources=[])
+        self.assertIn("no_sources", said)
+        self.refused("LOOK_IT_UP", self.doc.propose_fix, "x", "y", how="by_hand", steps=["z"])
+        self.assertIn("web", self.doc.conclude("cause_likely", "x", because=[
+            {"evidence": self.periods, "where": {"MKOAR": "+"}, "field": "TOPE1", "is": "11", "means": "m"}], next_check="y")["next_step"])
+
+    def test_the_user_sees_where_with_sap_first(self):
+        self.period_case()
+        self.propose_period(sources=[self.FAKE, self.BLOG, HELP, HELP])
+        text = self.shown()
+        places = [text.index(w) for w in ("Looked up on the web by the assistant", "- SAP: Open and", "- SAP Community: Period closed?",
+                                          "- other website: Notes", "Changes")]
+        self.assertEqual(places, sorted(places))
+        self.assertEqual(text.count(HELP["url"]), 1)
+        self.assertIn(HELP["url"], self.doc.case.report())
+
+    def test_nothing_found_is_said(self):
+        self.period_case()
+        self.propose_period(sources=[], no_sources="No web search in this program\nTransport    none")
+        self.assertIn("\nNOTHING LOOKED UP on the web: No web search in this program Transport none\n", self.shown())
+
+    def test_a_source_is_a_whole_page(self):
+        self.period_case()
+        for wrong in ({"url": "file:///C:/x"}, {"url": "javascript:alert(1)"}, {"url": "https://help.sap.com@evil.org/"}, {"url": "help"},
+                      {"url": "https://a.b/ x"}, {"url": "https://[x"}, {"title": " "}, {"says": ""}):
+            self.refused("BAD_SOURCE", self.propose_period, sources=[{**HELP, **wrong}])
+        self.refused("BAD_SOURCE", self.propose_period, sources=[{**HELP, "url": f"https://a.b/{n}"} for n in range(7)])
+
+    def test_another_source_needs_another_approval(self):
+        self.period_case()
+        self.propose_period()
+        plan = self.doc.fixer.approvals.stored(self.doc.fixer.approvals.newest())["plan"]
+        self.assertNotEqual(approval.digest(plan), approval.digest({**plan, "sources": [self.FAKE]}))
+
+    def test_the_user_switched_it_off(self):
+        self.assertNotIn("web", self.doc.status())
+        self.doc.settings.look_up = False
+        self.period_case()
+        self.propose_period(sources=[])
+        self.assertNotIn("on the web", self.shown())
+        self.assertIn("switched looking up off", self.doc.status()["web"])
 
 
 class FromErrorToSolved(Fixing):
@@ -101,7 +158,8 @@ class FromErrorToSolved(Fixing):
         self.accounts(("ERL", "800000"), transactions=["VKOA", "VF02"],
                       buttons=[{"label": "Release to Accounting"}, {"label": "Yes", "when": "accounting?"}],
                       other_values=[{"value": FAULTY, "field": "VBRK-VBELN", "why": "the invoice", "source": "E1"}],
-                      expect=[{"table": "VBRK", "where": {"VBELN": FAULTY}, "field": "RFBSK", "is": "C"}])
+                      expect=[{"table": "VBRK", "where": {"VBELN": FAULTY}, "field": "RFBSK", "is": "C"}],
+            no_sources="There is no web search here")
         self.decide()
         self.doc.start_fix()
         self.doc.fix_step(then="open", row="1")
@@ -165,7 +223,8 @@ class FromErrorToSolved(Fixing):
             f"Release {FAULTY} to accounting", "Look at the accounting document in VF03", undo="Cancel the invoice in VF11",
             transactions=["VF02"], other_values=[{"value": FAULTY, "field": "VBRK-VBELN", "why": "the invoice", "source": "E1"}],
             buttons=[{"label": "Release to Accounting"}], saves=0,
-            expect=[{"table": "VBRK", "where": {"VBELN": FAULTY}, "field": "RFBSK", "is": "C"}])
+            expect=[{"table": "VBRK", "where": {"VBELN": FAULTY}, "field": "RFBSK", "is": "C"}],
+            no_sources="There is no web search here")
         self.decide()
         self.doc.start_fix()
         self.refused("NO_SAVE_LEFT", self.doc.fix_step, then="save")
@@ -193,7 +252,7 @@ class FromErrorToSolved(Fixing):
             {"evidence": seen, "field": "MMSTA", "is": "01", "means": "blocked"}], next_check="Run MD04 again")
         self.doc.propose_fix("Remove the plant status", "Run MD04", undo="Set 01 again", transactions=["MM02"], entries=[
             {"action": "change", "table": "MARC", "key": {"MATNR": "1001", "WERKS": "P100"}, "values": {"MMSTA": ""},
-             "sources": {"MMSTA": "user"}}])
+             "sources": {"MMSTA": "user"}}], sources=[HELP])
         self.decide()
         self.assertEqual(self.doc.start_fix()["title"], "Change Material (Initial Screen)")
         self.refused("NOT_IN_FIX", self.doc.fix_step, fill={"MATNR": "1002"})
@@ -206,8 +265,10 @@ class FromErrorToSolved(Fixing):
     def test_by_hand(self):
         self.refused("NO_CAUSE", self.doc.propose_fix, "x", "y", how="by_hand", steps=["z"])
         self.period_case()
-        out = self.doc.propose_fix("Period 12 is opened", "Post again", how="by_hand", steps=["Ask the controller"], who="Finance")
+        out = self.doc.propose_fix("Period 12 is opened", "Post again", how="by_hand", steps=["Ask the controller"], who="Finance",
+                                   sources=[HELP])
         self.assertEqual((out["who"], out["applied"]), ("Finance", False))
+        self.assertIn("  - SAP: Open and Close Posting Periods", out["looked_up"])
         self.refused("BY_HAND", self.doc.start_fix)
         self.assertFalse(self.doc.check_fix()["cause_gone"])
         self.rows("T001B")[0]["TOPE1"] = "012"                       # Finance did it
@@ -499,7 +560,8 @@ class WhenThingsChange(Fixing):
         self.doc.propose_fix(
             f"Release {FAULTY} to accounting", "Look at the accounting document in VF03", undo="Cancel it", transactions=["VF02"],
             other_values=[{"value": FAULTY, "field": "VBRK-VBELN", "why": "the invoice", "source": "user"}], saves=1,
-            expect=[{"table": "VBRK", "where": {"VBELN": FAULTY}, "field": "RFBSK", "is": "C"}])
+            expect=[{"table": "VBRK", "where": {"VBELN": FAULTY}, "field": "RFBSK", "is": "C"}],
+            no_sources="There is no web search here")
         self.decide()
         self.doc.start_fix()
         next(r for r in self.rows("VBRK") if r["VBELN"] == FAULTY)["RFBSK"] = "C"

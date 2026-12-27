@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .tables import filter_text
 from .errors import DoctorError, Refused
+from .sources import lines
 from .values import amount, same, to_date
 
 PROVEN, LIKELY, NOT_FOUND = "cause_proven", "cause_likely", "not_found"
@@ -229,7 +230,7 @@ class Case:
         if c.get("next_check"):
             out += ["", f"Next check: {c['next_check']}"]
         if d["fix"]:
-            out += ["", f"Fix: {d['fix'].get('summary')}"]
+            out += ["", f"Fix: {d['fix'].get('summary')}", *lines(d["fix"])]
         out += ["", "Evidence"]
         for e in self.evidence:
             count = f"{len(e['rows'])} row{'' if len(e['rows']) == 1 else 's'}" if e["kind"] != "screen" else "screen"

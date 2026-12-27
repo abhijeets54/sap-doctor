@@ -25,11 +25,12 @@ An SAP error is almost always one of these. Decide which ones fit, then prove or
 3. **doctor_explain_message** with class, number and the text as shown. Its values usually name the missing key. For a class
    you do not know, ask for its owner.
 4. **Write down at most three possible causes** and the row that decides each. Ask yourself: what does the program read
-   just before it gives this message?
+   just before it gives this message? If you do not know the message, search the web for it (guide sources).
 5. **Read those rows in one call.** Use doctor_describe_table before you guess a field name.
 6. **Still open?** Compare with a document, material or organization that works (doctor_compare). Ask what changed since it
    last worked (doctor_what_changed). Open the log that belongs to it (doctor_display).
 7. **doctor_conclude.** If a statement is refused, correct it or choose a weaker verdict. Do not bend the statement.
+8. **Look the fix up** in SAP's documentation, the SAP Community and blogs before you propose it (guide sources).
 
 ## Facts that save time
 

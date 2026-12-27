@@ -10,6 +10,7 @@ import re
 from .cases import NOT_FOUND, Case, agrees
 from .errors import ReadFailed, Refused
 from .screens import tail
+from .sources import checked
 from .tables import VALUE, check_request, filter_text
 
 TRANSPORT = re.compile(r"^[A-Z0-9]{3}K[A-Z0-9]\d{5}$")
@@ -62,16 +63,17 @@ class Planner:
         self.sap, self.reader, self.case = sap, reader, case
 
     # -- the whole plan -------------------------------------------------------------
-    def by_hand(self, what: str, steps: list[str], retest: str, who: str) -> dict:
-        self._ready(what, retest)
+    def by_hand(self, what: str, steps: list[str], retest: str, who: str, sources: list[dict], no_sources: str) -> dict:
+        looked_up = self._ready(what, retest, sources, no_sources)
         if not steps:
             raise Refused("STEPS_REQUIRED", "Give the steps the person has to do, one by one.")
         return self._keep({"id": self._number(), "kind": "by_hand", "summary": what.strip(), "who": who.strip() or "you",
-                           "steps": steps, "retest": retest.strip(), "entries": [], "expect": []})
+                           "steps": steps, "retest": retest.strip(), "entries": [], "expect": [], **looked_up})
 
     def for_sap(self, what: str, retest: str, undo: str, transactions: list[str], entries: list[dict], other_values: list[dict],
-                buttons: list[dict], saves: int | None, transport: str, expect: list[dict], steps: list[str]) -> dict:
-        self._ready(what, retest)
+                buttons: list[dict], saves: int | None, transport: str, expect: list[dict], steps: list[str],
+                sources: list[dict], no_sources: str) -> dict:
+        looked_up = self._ready(what, retest, sources, no_sources)
         if not undo.strip():
             raise Refused("UNDO_REQUIRED", "Say how the user gets back to today's state, or that it cannot be undone.")
         client = self.client()
@@ -93,7 +95,7 @@ class Planner:
                 "client": client["text"], "summary": what.strip(), "undo": undo.strip(), "retest": retest.strip(),
                 "transactions": codes, "entries": checked, "other_values": [], "buttons": [], "transport": "",
                 "saves": min(saves if saves is not None else max(1, len(checked)), MOST_SAVES), "steps": steps,
-                "expect": [self._expected(n, e) for n, e in enumerate(expect, 1)]}
+                "expect": [self._expected(n, e) for n, e in enumerate(expect, 1)], **looked_up}
         self.add(plan, other_values, buttons, transport)
         deletions = sum(e["action"] == "delete" for e in checked)
         if deletions and not any(b["label"].casefold() == "delete" for b in plan["buttons"]):
@@ -164,12 +166,13 @@ class Planner:
                  "E": "training client", "S": "SAP reference client"}
         return {"changes": rows[0]["CCCORACTIV"].strip(), "text": names.get(kind, "client of unknown kind")}
 
-    def _ready(self, what: str, retest: str) -> None:
+    def _ready(self, what: str, retest: str, sources: list[dict], no_sources: str) -> dict:
         conclusion = self.case.data["conclusion"]
         if not conclusion or conclusion["verdict"] == NOT_FOUND:
             raise Refused("NO_CAUSE", "Conclude first. A fix needs a cause that is proven, or at least likely.")
         if not what.strip() or not retest.strip():
             raise Refused("RETEST_REQUIRED", "Say what the fix does, and which step the user repeats to test it.")
+        return checked(sources, no_sources, self.sap.settings.look_up)
 
     def _number(self) -> str:
         self.case.data["plans"] = self.case.data.get("plans", 0) + 1

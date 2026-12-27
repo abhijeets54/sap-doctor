@@ -16,6 +16,7 @@ add-on. SAP GUI can run on the same PC or in a remote desktop.
 |---|---|
 | **Finds the error** | On the screen that is open now, or earlier: dumps, failed updates, jobs, IDocs, queues, application logs, output, billing and delivery runs, failed goods movements, workflow |
 | **Finds the cause** | Reads any table through SE16N and the display transactions, compares with a case that works, and looks at what was changed since. It says "the cause is" only if the rows it read show it and another cause is ruled out |
+| **Looks it up** | Before every fix, the assistant searches SAP Help, SAP Notes, the SAP Community and blogs. You see the pages, with links, before you approve |
 | **Writes a fix** | The exact entries, values, buttons, saves and the transport request: settings, master data, documents, releases, postings, reversals, restarts |
 | **Asks you** | A window shows the whole fix. You approve or reject it. Without that, nothing is changed |
 | **Does it** | In an SAP window of its own, step by step. Whatever was not approved is refused. If SAP asks for more, you see and decide the addition |
@@ -36,7 +37,7 @@ You do not need to know programming. Plan about 30 minutes for the first install
 | **SAP GUI for Windows** | You open SAP with *SAP Logon*, on this PC or in a remote desktop. SAP in a browser (Fiori, Web GUI) is not enough |
 | A **test, training or development system** | Do not start with a productive system |
 | Your **own SAP user** that may use transaction **SE16N** | Open SE16N in SAP and display table `T000`. If you see rows, it is fine. If not, ask your authorization team |
-| **Claude Desktop** with a Claude account | [Download it here](https://claude.ai/download) and sign in once. There is also a way [without it](#without-claude-desktop) |
+| **Claude Desktop** with a Claude account | [Download it here](https://claude.ai/download) and sign in once. It does not have to be Claude: SAP Doctor also works with [other programs and models](#without-claude-desktop) |
 | The **permission of your company** | What SAP shows is sent to the AI model. Read [What protects your system](#what-protects-your-system) first |
 
 **Two words that come up often:**
@@ -193,10 +194,12 @@ Everything works. Now ask Claude, for example: "Look at my SAP screen. What is w
 ### Step 7: Ask your first question
 
 1. Start Claude Desktop and open a new chat.
-2. Type: *Use SAP Doctor. Is it connected, and to which SAP system?*
-3. Claude Desktop asks whether it may use the tool. Allow it. This question comes from Claude Desktop, and you will see it once for each tool if you
+2. Click **+** next to the text box and look at *Web search*. It should have a tick, because SAP Doctor looks every fix up in SAP's documentation
+   first. If your version has no such switch, Claude searches by itself. On a company account, an administrator may have to allow it.
+3. Type: *Use SAP Doctor. Is it connected, and to which SAP system?*
+4. Claude Desktop asks whether it may use the tool. Allow it. This question comes from Claude Desktop, and you will see it once for each tool if you
    choose to always allow it. SAP Doctor still changes nothing in SAP without your approval in its own window.
-4. Claude should name your system. The installation is finished.
+5. Claude should name your system. The installation is finished.
 
 ## Use it
 
@@ -205,9 +208,10 @@ Everything works. Now ask Claude, for example: "Look at my SAP screen. What is w
 1. Leave the error open in SAP and ask in Claude Desktop: *Look at my SAP screen. What is wrong?*
 2. SAP Doctor opens its own SAP window and reads there. This can take a few minutes. Do not type in that window. You can go on working in yours.
 3. Claude tells you the cause and shows the rows from SAP that prove it.
-4. If you want it repaired, write: *Fix it.* Claude asks for what only you can decide, such as a price or a G/L account.
+4. If you want it repaired, write: *Fix it.* Claude looks the fix up on the web and asks for what only you can decide, such as a price or a G/L
+   account.
 5. A window shows the whole fix. **Read it.** Check the system, the values and the transport request. Red text marks a value that the assistant
-   suggested. Then click *Approve this fix* or *Reject*.
+   suggested, or that nothing was found on the web. A click on a link opens the page. Then click *Approve this fix* or *Reject*.
 6. After your approval, SAP Doctor carries out the fix by itself and checks the result in SAP.
 7. Repeat the step that failed before, and tell Claude whether it works now.
 
@@ -249,10 +253,13 @@ You do not install anything again. After a restart of your PC:
 - **Never:** programs, direct table edits, tables shared by all clients, system administration.
 - **Everything is logged** in `log.txt`. Every line is sealed together with the line before it, so a change to the log is noticed.
 
-Two things it cannot protect you from:
+Three things it cannot protect you from:
 
 - What SAP shows is sent to the AI model you use, for example to Anthropic. Ask your company whether this is allowed. With `read_systems` and
   `blocked_tables` in the settings you decide what can be read. Passwords and card numbers are never read.
+- The assistant does the web search, not SAP Doctor. It is told to search only with SAP's own terms, never with your document numbers, names or
+  system IDs, and to give only pages that it found. SAP Doctor cannot check either, so open the page if a fix matters. To work without the web, set
+  `look_up = false` in the settings, and switch off the web search in Claude Desktop.
 - The approval stops the tools of SAP Doctor, not other programs on your PC. Do not give the same assistant access to your files or a terminal
   while you use it.
 
@@ -308,7 +315,8 @@ address = "http://localhost:11434/v1"
 model = "the-name-of-your-model"
 ```
 
-The model has to be good at using tools. Small ones often are not.
+The model has to be good at using tools. Small ones often are not. The chat searches the web only with Claude, where each search costs a little extra.
+With another service, the approval says that nothing was looked up.
 
 ## When something does not work
 
@@ -329,6 +337,7 @@ Double-click `check.cmd` first. It names the part that does not work.
 | *Running scripts is disabled on this system* | Your company blocks PowerShell scripts. Ask your IT department; do not work around it |
 | SAP asks *A script is attempting to access SAP GUI* | Click *OK*. To stop the question, untick the notifications (step 2) |
 | Claude does not know SAP Doctor | Quit Claude Desktop with its icon next to the clock, double-click `setup.cmd`, then start Claude Desktop. If it still does not work on a company account, ask your administrator whether local MCP servers are allowed |
+| *NOTHING LOOKED UP on the web* in the approval window | The assistant had no web search or found nothing. In Claude Desktop, click **+** and tick *Web search*. You can still approve the fix |
 | *All 6 SAP windows of this logon are open* | Close one. SAP Doctor needs one window for reading and one for a fix |
 | It is slow | In a remote desktop every answer takes a little longer. A search over many errors can take minutes |
 

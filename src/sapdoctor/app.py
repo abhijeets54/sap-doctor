@@ -22,6 +22,7 @@ from .reader import Reader
 from .report import FAULT, HEALTHY, NOT_APPLICABLE
 from .sap import FIXING, Sap, place
 from .settings import Settings
+from .sources import lines
 from .tables import filter_text
 from .viewer import Viewer, described, look, look_at_own
 
@@ -126,7 +127,8 @@ class Doctor:
         out = {"version": __version__, "sap_gui": "this PC" if self.settings.where != "rdp" else "remote desktop",
                "windows": [described(w) for w in found["windows"] if not w["busy"] and not w["mine"]],
                "busy_windows": sum(w["busy"] for w in found["windows"]), "notes": found["notes"],
-               "working_in": self.sap.system, "fixes_allowed_in": list(self.settings.change_systems) or "no system"}
+               "working_in": self.sap.system, "fixes_allowed_in": list(self.settings.change_systems) or "no system",
+               "web": "" if self.settings.look_up else "The user switched looking up off. Do not search the web about this system."}
         if grant := self.fixer.approvals.away.grant():
             out["user_is_away"] = {k: grant[k] for k in ("until", "system", "words", "transport", "fixes")}
         d = self.case.data
@@ -360,7 +362,9 @@ class Doctor:
         conclusion = self.case.conclude(verdict, cause, symptom, because, ruled_out, next_check)
         self.audit.write("concluded", case=self.case.id, verdict=verdict, cause=cause)
         return {"case": self.case.id, "verdict": conclusion["verdict"], "report": self._report(), "text": self.case.report(),
-                "next_step": "Tell the user the cause with its evidence ids. If they want it fixed, call doctor_propose_fix."
+                "next_step": "Tell the user the cause with its evidence ids. " +
+                ("If they want it fixed, look the fix up on the web (doctor_guide, area sources), then call doctor_propose_fix."
+                 if self.settings.look_up else "If they want it fixed, call doctor_propose_fix.")
                 if verdict in (PROVEN, LIKELY) else "Tell the user what is missing and what to check next."}
 
     def _planner(self) -> Planner:
@@ -370,15 +374,15 @@ class Doctor:
     def propose_fix(self, what: str, retest: str, how: str = "sap_doctor", undo: str = "", transactions: list[str] | None = None,
                     entries: list[dict] | None = None, other_values: list[dict] | None = None, buttons: list[dict] | None = None,
                     saves: int | None = None, transport: str = "", expect: list[dict] | None = None, steps: list[str] | None = None,
-                    who: str = "") -> dict:
+                    who: str = "", sources: list[dict] | None = None, no_sources: str = "") -> dict:
         if self.fixer.open:
             raise Refused("FIX_IS_OPEN", "A fix is open. Finish it with doctor_check_fix, or add to it with doctor_extend_fix.")
         if how == "by_hand":
-            plan = self._planner().by_hand(what, steps or [], retest, who)
+            plan = self._planner().by_hand(what, steps or [], retest, who, sources or [], no_sources)
             then = "Give these steps to the user. When they are done, call doctor_check_fix."
         elif how == "sap_doctor":
             plan = self._planner().for_sap(what, retest, undo, transactions or [], entries or [], other_values or [], buttons or [],
-                                           saves, transport, expect or [], steps or [])
+                                           saves, transport, expect or [], steps or [], sources or [], no_sources)
             then = self.fixer.ask(self.case)
         else:
             raise Refused("BAD_ARGUMENTS", "'how' is sap_doctor or by_hand.")
@@ -387,7 +391,7 @@ class Doctor:
         self._report()
         return {"fix": plan["id"], "applied": False, "cause_is": self.case.data["conclusion"]["verdict"],
                 **({"changes": [describe(e) for e in plan["entries"]]} if plan["entries"] else {}), "summary": plan["summary"],
-                **({"who": plan["who"], "steps": plan["steps"]} if how == "by_hand" else {"status": "waiting_for_approval"}),
+                **({"who": plan["who"], "steps": plan["steps"], **({"looked_up": lines(plan)} if lines(plan) else {})} if how == "by_hand" else {"status": "waiting_for_approval"}),
                 "next_step": then}
 
     def _fix_case(self, fix_id: str) -> Case:

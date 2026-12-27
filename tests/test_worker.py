@@ -162,7 +162,8 @@ class FixOnce:
         doc.propose_fix("Add the revenue account", f"Release {FAULTY} in VF02", undo="Delete the entry", transactions=["VKOA"],
                         transport=REQUEST, entries=[{"action": "add", "table": "C005", "key": {
                             "KAPPL": "V", "KSCHL": "KOFI", "KTOPL": "INT", "VKORG": "2000", "KVSL1": "ERL"},
-                            "values": {"SAKN1": "800000"}, "sources": {"SAKN1": "user"}}])
+                            "values": {"SAKN1": "800000"}, "sources": {"SAKN1": "user"}}],
+                        no_sources="The tests have no web search")
         doc.fixer.approvals.decide(doc.case.data["fix"], APPROVED)
         doc.start_fix()
         doc.fix_step(then="open", row="1")
