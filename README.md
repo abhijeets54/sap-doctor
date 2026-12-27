@@ -8,6 +8,8 @@ add-on. SAP GUI can run on the same PC or in a remote desktop.
 > **Version 0.9.** It was tested against a simulated SAP GUI and, module by module, in one live SAP S/4HANA test system. Try it in a test system first, and please
 > [report](https://github.com/abhijeets54/sap-doctor/issues) what does not work.
 
+**Want to try it?** Follow the [installation in 7 steps](#install). Every click is explained.
+
 ## What it does
 
 | | |
@@ -24,68 +26,216 @@ add-on. SAP GUI can run on the same PC or in a remote desktop.
 Some causes cannot be fixed on a screen: an error in a program, an SAP Note, a missing authorization. Others are your decision: a price, a
 G/L account, whether a period is opened. Then SAP Doctor names the cause and says exactly what is missing and who can do it.
 
-## What you need
+## Before you start
 
-- Windows 10 or 11 and [Python 3.11 or newer](https://www.python.org/downloads/). Python's own library is enough; Windows PowerShell 5.1 is part of
-  Windows.
-- SAP GUI for Windows with scripting switched on:
-  - on the SAP server, the profile parameter `sapgui/user_scripting` is `TRUE` (transaction RZ11, by the system administrator)
-  - in SAP Logon: Options, Accessibility & Scripting, Scripting: tick *Enable scripting*, and untick both notifications
-- An SAP user that may display tables in SE16N, and may do whatever a fix has to do. Log on in English for the best results.
-- [Claude Desktop](https://claude.ai/download), or [another program](#without-claude-desktop).
+You do not need to know programming. Plan about 30 minutes for the first installation. You need:
+
+| What | How to check it |
+|---|---|
+| A PC with **Windows 10 or 11** | SAP Doctor does not run on a Mac |
+| **SAP GUI for Windows** | You open SAP with *SAP Logon*, on this PC or in a remote desktop. SAP in a browser (Fiori, Web GUI) is not enough |
+| A **test, training or development system** | Do not start with a productive system |
+| Your **own SAP user** that may use transaction **SE16N** | Open SE16N in SAP and display table `T000`. If you see rows, it is fine. If not, ask your authorization team |
+| **Claude Desktop** with a Claude account | [Download it here](https://claude.ai/download) and sign in once. There is also a way [without it](#without-claude-desktop) |
+| The **permission of your company** | What SAP shows is sent to the AI model. Read [What protects your system](#what-protects-your-system) first |
+
+**Two words that come up often:**
+
+- **Your PC** is the computer in front of you. Python, Claude Desktop and SAP Doctor are installed there.
+- **Remote desktop (RDP)** is a second Windows computer that you open in a window on your PC. Some companies run SAP GUI only there. If you
+  open SAP Logon directly on your PC, you do not use one, and you can skip step 5.
 
 ## Install
 
-1. Download this repository as a zip file (green button *Code*, *Download ZIP*). Right-click the file, *Properties*, tick *Unblock* if it is
-   there, *OK*. Then extract it to a folder that stays, for example `C:\sap-doctor`.
-2. Double-click `setup.cmd` in this folder. It asks two things: where SAP GUI runs, and in which SAP systems fixes are allowed. It also connects
-   Claude Desktop.
-3. Go on with A or B.
+Do the steps in this order. You do them only once.
 
-### A. SAP GUI runs on this PC
+[1 Python](#step-1-install-python) ·
+[2 Scripting in SAP](#step-2-allow-scripting-in-sap) ·
+[3 Download](#step-3-download-sap-doctor) ·
+[4 Setup](#step-4-run-the-setup) ·
+[5 Remote desktop](#step-5-only-with-a-remote-desktop-start-the-worker) ·
+[6 Check](#step-6-check-that-everything-works) ·
+[7 First question](#step-7-ask-your-first-question)
 
-4. Log on to SAP.
-5. Open the folder in the File Explorer, type `cmd` into its address bar and press Enter. Then type:
+### Step 1: Install Python
 
-   ```
-   sap-doctor check
-   ```
+SAP Doctor is written in Python, so your PC needs it. Do this on your PC, not in the remote desktop.
 
-### B. SAP GUI runs in a remote desktop
-
-4. Share your drive when you connect: *Remote Desktop Connection, Show Options, Local Resources, More, Drives*. If you are connected without it,
-   connect again.
-5. In the remote desktop, log on to SAP. Then open the folder that the setup showed, such as `\\tsclient\C\Users\Me\.sap-doctor\rdp`, and
-   start `start-worker.cmd`. It asks once for the pairing code from the setup. Leave its window open.
-6. On your own PC, open the folder in the File Explorer, type `cmd` into its address bar and press Enter. Then type:
+1. Press the Windows key, type `cmd` and press Enter. A black window opens. It is called the *Command Prompt*.
+2. Type this and press Enter:
 
    ```
-   sap-doctor check
+   py -3 --version
    ```
 
-   Over a remote desktop every answer takes a little longer.
+3. If you see `Python 3.11` or a higher number, such as `Python 3.14`, you have it already. Go to step 2.
+4. If not, open [python.org/downloads](https://www.python.org/downloads/), download the *Python install manager* for Windows, open the file and
+   click *Install*.
+5. Close the black window and open a new one, as in point 1. Type this and press Enter:
 
-`check` goes the whole way, up to a table read in SAP. It changes nothing, and it says what to do if something is missing.
+   ```
+   py install default
+   ```
 
-With pip, instead of the zip file: `pip install git+https://github.com/abhijeets54/sap-doctor`, then `sap-doctor setup`.
+   If it asks a question, type `y` and press Enter.
+6. Repeat point 2. You should see the version now.
+
+### Step 2: Allow scripting in SAP
+
+SAP Doctor reads and fills SAP screens with *SAP GUI Scripting*, a standard function of SAP GUI. It must be allowed in two places.
+
+**In SAP Logon.** If you use a remote desktop, do this there.
+
+1. Open SAP Logon. Click the small icon at the top left corner of its window and choose *Options*.
+2. Open *Accessibility & Scripting*, then *Scripting*.
+3. Tick **Enable scripting**.
+4. Untick **Notify when a script attaches to SAP GUI** and **Notify when a script opens a connection**. Otherwise SAP asks you again and again.
+5. Click *OK*.
+
+If the options are grey, your company has locked them. Ask your IT department.
+
+**On the SAP server.**
+
+1. Log on to SAP and open transaction `RZ11`.
+2. Enter the parameter `sapgui/user_scripting` and display it.
+3. The current value must be `TRUE`. If it is, you are done.
+4. If it is `FALSE`, or if you may not open RZ11, send this to your SAP Basis administrator:
+
+   > Please set the profile parameter sapgui/user_scripting to TRUE in our test system. I need SAP GUI Scripting for a tool that analyses errors.
+   > A change in RZ11 is lost when the system restarts. To keep it, please also set it in the profile with RZ10.
+
+5. After the change, log off from SAP and log on again.
+
+### Step 3: Download SAP Doctor
+
+Do this on your PC, not in the remote desktop.
+
+1. On [the page of SAP Doctor](https://github.com/abhijeets54/sap-doctor), click the green button **Code**, then **Download ZIP**.
+2. Open your *Downloads* folder. Right-click the file `sap-doctor-main.zip` and choose *Properties*. If there is a box **Unblock** at the
+   bottom, tick it. Click *OK*.
+3. Right-click the file again and choose *Extract All*. Replace the suggested folder with `C:\` and click *Extract*.
+4. You now have the folder `C:\sap-doctor-main`. Open it. You should see `setup.cmd` and `check.cmd`. Windows may show them as `setup` and
+   `check`.
+
+Keep this folder. SAP Doctor runs from it, so do not move, rename or delete it later. If your company does not let you write to `C:\`, use another
+folder that stays, such as `C:\Users\YourName`.
+
+### Step 4: Run the setup
+
+1. Log on to SAP, if SAP GUI runs on your PC.
+2. In the folder `C:\sap-doctor-main`, double-click **`setup.cmd`**. If Windows shows a warning, choose *More info*, *Run anyway*, or *Run*.
+3. A black window opens and asks where SAP GUI runs:
+
+   ```
+   Where does SAP GUI run?
+     1  on this PC
+     2  in a remote desktop (RDP)
+   Type 1 or 2 [1]:
+   ```
+
+   Type `1` or `2` and press Enter.
+4. Then it asks in which systems SAP Doctor may change something:
+
+   ```
+   Systems for fixes [none]:
+   ```
+
+   Type the system ID, a slash and the client of your **test system**, for example `S4D/100`. You find both in SAP under *System, Status*, or
+   at the bottom right of the SAP window. If you want SAP Doctor only to find causes and never to change anything, just press Enter.
+5. It asks you to quit Claude Desktop. Closing the window of Claude is not enough: right-click the Claude icon next to the clock (it may be behind the
+   small arrow **^**) and choose *Quit*. Then press Enter in the black window.
+6. With a remote desktop, the window also shows a **folder** and a **pairing code**. You need both in step 5, so leave the window open.
+
+If you typed something wrong, double-click `setup.cmd` again. It asks the same questions, and your new answers replace the old ones.
+
+### Step 5: Only with a remote desktop: start the worker
+
+Skip this step if SAP GUI runs on your PC.
+
+The *worker* is a small program that runs next to SAP in the remote desktop. It gets its orders from SAP Doctor through a folder on your PC.
+So the remote desktop must be able to see drive C: of your PC.
+
+1. On your PC, open *Remote Desktop Connection*. If you are connected already, disconnect first.
+2. Click *Show Options*, open the tab *Local Resources*, click *More*, open *Drives*, tick **C:** and click *OK*. Then connect.
+3. **In the remote desktop**, log on to SAP.
+4. In the remote desktop, open the File Explorer. Click into its address bar, type the folder that the setup showed, and press Enter. It looks
+   like this, with your own Windows name:
+
+   ```
+   \\tsclient\C\Users\YourName\.sap-doctor\rdp
+   ```
+
+5. Double-click **`start-worker.cmd`**. If Windows asks whether to run it, choose *Run* or *Open*.
+6. Type the pairing code from the setup and press Enter. It looks like `ABCD-EFGH-JKLM-NPQR-STUV`. You type it only once. Keep it to yourself.
+7. The window says that the worker is **ready**. Leave it open. You can minimize it. The line *UNC paths are not supported* is harmless.
+
+### Step 6: Check that everything works
+
+On your PC, open the folder `C:\sap-doctor-main` and double-click **`check.cmd`**. It tests every part, up to reading one row in SAP, and changes
+nothing. Every line should begin with `OK`:
+
+```
+OK       Settings        C:\Users\YourName\.sap-doctor\settings.toml
+OK       SAP GUI         ...
+OK       Logged on       S4D/100, SAP user ...
+OK       Tables          read 1 row of T000 with SE16N in ...
+OK       Fixes           allowed in S4D/100 (...), after you approved each one
+OK       Approval        a window opens for every fix, and you decide there
+OK       Claude Desktop  connected. ...
+
+Everything works. Now ask Claude, for example: "Look at my SAP screen. What is wrong?"
+```
+
+- `NOTE` is only information. For example, fixes are not allowed in this system.
+- `PROBLEM` tells you what is missing and what to do. Do that, then double-click `check.cmd` again. More help is
+  [below](#when-something-does-not-work).
+
+### Step 7: Ask your first question
+
+1. Start Claude Desktop and open a new chat.
+2. Type: *Use SAP Doctor. Is it connected, and to which SAP system?*
+3. Claude Desktop asks whether it may use the tool. Allow it. This question comes from Claude Desktop, and you will see it once for each tool if you
+   choose to always allow it. SAP Doctor still changes nothing in SAP without your approval in its own window.
+4. Claude should name your system. The installation is finished.
 
 ## Use it
 
-Quit Claude Desktop completely, start it again and open a new chat. Leave the error open in SAP and ask, for example:
+### An example from start to end
 
-- *Look at my SAP screen. What is wrong?*
+1. Leave the error open in SAP and ask in Claude Desktop: *Look at my SAP screen. What is wrong?*
+2. SAP Doctor opens its own SAP window and reads there. This can take a few minutes. Do not type in that window. You can go on working in yours.
+3. Claude tells you the cause and shows the rows from SAP that prove it.
+4. If you want it repaired, write: *Fix it.* Claude asks for what only you can decide, such as a price or a G/L account.
+5. A window shows the whole fix. **Read it.** Check the system, the values and the transport request. Red text marks a value that the assistant
+   suggested. Then click *Approve this fix* or *Reject*.
+6. After your approval, SAP Doctor carries out the fix by itself and checks the result in SAP.
+7. Repeat the step that failed before, and tell Claude whether it works now.
+
+### More things you can ask
+
 - *Invoice 90001234 has no accounting document. Why?*
 - *Which errors happened since yesterday for user MILLER?*
 - *IDoc 4711 is in status 51. Find the cause and fix it.*
 - *MRP does not plan material 100-200 in plant 1000, but 100-300 works. What is different?*
 
-Claude shows the cause with its evidence. If you want it fixed, say so. It asks for what only you can decide, then the approval window opens.
-Your decision there is the only approval. After it, SAP Doctor starts by itself and works to the end.
+A good question names the document, material or user, the transaction, and what you expected. If you are logged on to several systems, name the
+system too.
 
-Claude Desktop has its own question, *Allow Claude to use this tool?* It comes from Claude Desktop and not from SAP Doctor. You can choose to
-always allow a tool there. SAP Doctor still changes nothing in SAP without your approval in its window.
+### Every day
 
-SAP Doctor opens its own SAP windows and types only there. You can go on working in yours.
+You do not install anything again. After a restart of your PC:
+
+1. With a remote desktop: connect with drive C: shared, log on to SAP there, and start `start-worker.cmd` from the same folder as in step 5. It
+   remembers the pairing code.
+2. Without a remote desktop: log on to SAP.
+3. Open Claude Desktop and ask.
+
+### Update or remove it
+
+- **Update:** quit Claude Desktop, download the new zip file and extract it to the same place as in step 3. Choose to replace the files. Then
+  start Claude Desktop again. Your settings stay.
+- **Remove:** in Claude Desktop, open *Settings, Developer, Edit Config*, and delete the part `"sap-doctor"`. Quit Claude Desktop. Then delete the
+  folder `C:\sap-doctor-main` and the folder `.sap-doctor` in your user folder. The second one also holds your cases and the log.
 
 ## What protects your system
 
@@ -108,10 +258,13 @@ Two things it cannot protect you from:
 
 ## Settings
 
-`settings.toml` in the folder `.sap-doctor` of your user folder explains every setting. The cases, reports and the log are in the same
+`settings.toml` in the folder `.sap-doctor` of your user folder explains every setting. Open it with Notepad. The cases, reports and the log are in the same
 folder. After a change nothing has to be started again.
 
 ## Commands
+
+You do not need them for the daily work. To use one, open the folder of SAP Doctor in the File Explorer, type `cmd` into its address bar, press Enter
+and type the command. `check.cmd` and `setup.cmd` do the same as the first two with a double-click.
 
 | | |
 |---|---|
@@ -130,6 +283,10 @@ folder. After a change nothing has to be started again.
 All of them, also without an AI model, are in `sap-doctor --help`.
 
 ## Without Claude Desktop
+
+This part is for people who know the command line.
+
+**With pip instead of the zip file:** `pip install git+https://github.com/abhijeets54/sap-doctor`, then `sap-doctor setup`.
 
 **Another program that uses MCP servers.** `sap-doctor setup --show-entry` shows what it needs.
 
@@ -155,16 +312,28 @@ The model has to be good at using tools. Small ones often are not.
 
 ## When something does not work
 
+Double-click `check.cmd` first. It names the part that does not work.
+
 | What you see | What to do |
 |---|---|
-| Windows protected your PC, or a security warning | The zip file was not unblocked. Choose *More info*, *Run anyway*, or *Run* |
-| *SAP Logon is not running here* | Start it. It must not run as administrator while SAP Doctor does not |
-| *Scripting is switched off* | On the server: `sapgui/user_scripting`. On the PC: the options of SAP Logon. Then log on again |
-| *The worker is not running in the remote desktop* | Start `start-worker.cmd` there and leave the window open. Is the drive shared? |
-| Running scripts is disabled on this system | Your company blocks PowerShell scripts. Ask your IT department; do not work around it |
-| SAP asks *A script is attempting to access SAP GUI* | Untick the notifications in the options of SAP Logon, under Scripting |
-| Claude does not know SAP Doctor | Claude Desktop sometimes loses its list of servers. Quit it completely, run `setup.cmd` again, then start it |
+| *Windows protected your PC*, or a security warning | The zip file was not unblocked (step 3). Choose *More info*, *Run anyway*, or *Run* |
+| *SAP Doctor needs Python 3.11 or newer* | Do step 1 again. Did you start the file on your PC, and not in the remote desktop? |
+| `py` *is not recognized* | Python is not installed, or the black window was open before the installation. Open a new one |
+| *Claude Desktop: your Python comes from the Microsoft Store* | The setup shows a text to copy. In Claude Desktop, open *Settings, Developer, Edit Config* and add it. Then quit Claude Desktop and start it again |
+| *SAP Logon is not running here* | Start it and log on. It must not run as administrator while SAP Doctor does not |
+| *Scripting is switched off* | Do step 2 again, in SAP Logon and on the server. Then log off and log on again |
+| *Nobody is logged on to SAP* | Log on to the system with the problem |
+| Windows cannot find `\\tsclient\C\...` | Drive C: is not shared. Disconnect, tick the drive (step 5) and connect again |
+| *The worker is not running in the remote desktop* | Start `start-worker.cmd` there and leave the window open |
+| The pairing code is lost, or *This code does not fit* | It is on your PC, in the file `pairing-code.txt` in the folder `.sap-doctor` of your user folder |
+| *Running scripts is disabled on this system* | Your company blocks PowerShell scripts. Ask your IT department; do not work around it |
+| SAP asks *A script is attempting to access SAP GUI* | Click *OK*. To stop the question, untick the notifications (step 2) |
+| Claude does not know SAP Doctor | Quit Claude Desktop with its icon next to the clock, double-click `setup.cmd`, then start Claude Desktop. If it still does not work on a company account, ask your administrator whether local MCP servers are allowed |
 | *All 6 SAP windows of this logon are open* | Close one. SAP Doctor needs one window for reading and one for a fix |
+| It is slow | In a remote desktop every answer takes a little longer. A search over many errors can take minutes |
+
+**Still stuck?** [Open an issue](https://github.com/abhijeets54/sap-doctor/issues) with the text that `check.cmd` shows. First remove the names of your
+systems, users and customers, because everybody can read it.
 
 ## How it is built
 

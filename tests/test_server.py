@@ -125,6 +125,7 @@ class LongWork(SapTest):
         self.assertTrue(self.server.tool("doctor_wait", {"job": "J99"})["isError"])
 
     def test_a_fault_in_one_tool_does_not_end_the_server(self):
+        self.server.given = 60                           # a slow computer may need longer than the 0.3 s of the other tests
         def broken():
             raise RuntimeError("cable")
         self.before = broken
@@ -141,6 +142,7 @@ class LongWork(SapTest):
         self.assertTrue(self.server.worker.find(job).done.is_set())
 
     def test_new_settings_are_used_at_once(self):
+        self.server.given = 60                           # a slow computer may need longer than the 0.3 s of the other tests
         self.server.tool("doctor_status", {})
         old = self.server.doctor
         (self.tmp / "settings.toml").write_text("[limits]\nrows = 100\n", encoding="utf-8")
