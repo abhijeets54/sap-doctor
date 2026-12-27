@@ -27,6 +27,10 @@ RISKY = re.compile(r"really|sure|delet|\bpost|releas|overwrit|\blos[et]|cancel|r
 GOES_ON = re.compile(r"^(continue|ok|enter)$", re.I)
 HARMLESS_MENU = re.compile(r"^(goto|environment|view|selection|system > (status|own data))\b", re.I)
 ROW = re.compile(r"\[(\d+)\]$")
+# The screen that asks for one document or record. SAP fills in what this user typed last, such as a material that does not belong here.
+ASKS_FOR_ONE = re.compile(r"\binitial screen\b|\beinstieg", re.I)
+WIDE = re.compile(r"^(MD0|MDB|MASS|MEMASS|XD99|XK99|F110|F150|F13|F\.|CO41|CO4[03]|VL10|MRBR|MM06|[XVMF][DK]0[56])")
+#                         here a blank field means "all of them", or blocks and deletes on a higher level
 SAME_ERROR = 3
 CONDITION_SELECTION = "RV13"            # programs that SAP generates for the selection of condition records
 MOVES = (*ACTIONS, "transport")
@@ -217,7 +221,7 @@ class Fixer:
             seen = self._look_again(True)
             if self.screen.same_place() != before:
                 return {**seen, "note": MOVED}
-        steps, did, effects = self._typing(fill, list_id), [], []
+        steps, did, effects = self._typing(fill, list_id, then), [], []
         for step, about in steps:
             did.append(f"{about['field']} = {about['value'] or 'blank'}")
             effects.append(about)
@@ -303,7 +307,7 @@ class Fixer:
         return out
 
     # -- what may be typed --------------------------------------------------------------------
-    def _typing(self, fill: dict, list_id: str) -> list[tuple[dict, dict]]:
+    def _typing(self, fill: dict, list_id: str, then: str = "") -> list[tuple[dict, dict]]:
         if fill and self.screen.transaction not in self.plan["transactions"]:
             raise Refused("NOT_IN_FIX", f"The window is in {self.screen.transaction}, which is not in the approved fix. Go back first.")
         part, out = self.screen.top, []
@@ -313,12 +317,30 @@ class Fixer:
             step, about = typing(part, name, value, list_id, self._choices)
             row = ROW.findall(name)                          # what is typed into the same row together with it
             together = {tail(ROW.sub("", n)): str(v or "").strip() for n, v in fill.items() if ROW.findall(n) == row}
-            text = self._approved_text(part, name, about, together, list_id)
+            text = "" if self._remembered(part, name, about, fill, then) else self._approved_text(part, name, about, together, list_id)
             if text != about["value"]:
                 step, about = typing(part, name, text, list_id, self._choices)
             if about["kind"] in ("rad",) or about["value"] != str(about["was"] or ""):
                 out.append((step, about))
         return out
+
+    def _remembered(self, part: Part, name: str, about: dict, fill: dict, then: str) -> bool:
+        """May this field be emptied without asking? Only what SAP filled in on an initial screen, beside a value that was approved, and
+        only if the fix has no button that does something at once: a run would reach more than the user saw."""
+        if any(not b.get("when") for b in self.plan["buttons"]):
+            return False
+        if str(about["value"] or "") or about["kind"] in ("chk", "rad") or ROW.search(name) or self.screen.popup or then not in ("", "enter"):
+            return False
+        if not ASKS_FOR_ONE.search(self.screen.top.title) or str(self.screen.raw["screen"]) == "1000" or WIDE.match(self.screen.transaction):
+            return False
+        mine = tail(about["field"])
+        fixed = {(k, str(v)) for e in self.plan["entries"] for k, v in e["key"].items()} | \
+                {(tail(v["field"]), v["value"]) for v in self.plan["other_values"] if v["field"]} | \
+                {(k, str(v)) for x in self.plan["expect"] for k, v in x["where"].items()}
+        if any(k == mine and v for k, v in fixed):                       # the approved fix wants a value here
+            return False
+        there = {**self._around(part, name, ""), **{tail(n): str(v or "").strip() for n, v in fill.items()}}
+        return any(k in there and there[k] and agrees(v, there[k]) for k, v in fixed if v)
 
     def _choices(self, control: str) -> list[dict]:
         return self.sap.ask("steps", FIXING, steps=[{"do": "choices", "id": control}])["done"][0]["choices"]

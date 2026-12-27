@@ -263,6 +263,7 @@ You do not install anything again. After a restart of your PC:
   12 hours.
 - **Code checks every step, not the AI model.** A value, button, save or transaction that is not in the approved fix is refused. So is the right
   value in the wrong row. The fix does not start if another SAP user is logged on, or if someone changed the entry since.
+  One exception: on the initial screen of a transaction, it may empty a field that SAP filled in from memory, such as the last material.
 - **Your decisions stay yours.** Prices, amounts, quantities and G/L accounts must come from you.
 - **Never:** programs, direct table edits, tables shared by all clients, system administration.
 - **Everything is logged** in `log.txt`. Every line is sealed together with the line before it, so a change to the log is noticed.

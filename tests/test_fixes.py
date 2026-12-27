@@ -1,15 +1,17 @@
 """Fixes of several modules, from the approval to the check afterwards. What was not approved must not happen."""
 import json
+import re
 import threading
 from datetime import datetime, timedelta
+from unittest import mock
 
 from sapdoctor import approval
 from sapdoctor.approval import fix_text
 from sapdoctor.errors import ReadFailed
-from sapdoctor.fixes import QUIET, _same_field
+from sapdoctor.fixes import QUIET, WIDE, _same_field
 from sapdoctor.sap import FIXING
 from tests.base import SapTest
-from tests.company import FAULTY, REQUEST, SAVED, button, columns, question
+from tests.company import FAULTY, REQUEST, SAVED, button, columns, ctxt, question
 
 
 HELP = {"title": "Open and Close Posting Periods", "url": "https://help.sap.com/docs/periods", "says": "OB52 opens a period, S/4HANA 2023"}
@@ -244,17 +246,56 @@ class FromErrorToSolved(Fixing):
         self.assertIn("close the case", done["next_step"])
         self.assertEqual(self.doc.close_case("solved", done["evidence"])["outcome"], "solved")
 
-    def test_master_data(self):
-        """A material status on a tab of MM02, without a transport request."""
+    def material_status(self, **more):
         self.doc.open_case("Material 1001 cannot be planned", "M3", "351")
         seen = self.read("MARC", {"MATNR": "1001", "WERKS": "P100"}, ["MMSTA"])["evidence"]
         self.doc.conclude("cause_likely", "The plant status 01 blocks planning.", because=[
             {"evidence": seen, "field": "MMSTA", "is": "01", "means": "blocked"}], next_check="Run MD04 again")
         self.doc.propose_fix("Remove the plant status", "Run MD04", undo="Set 01 again", transactions=["MM02"], entries=[
             {"action": "change", "table": "MARC", "key": {"MATNR": "1001", "WERKS": "P100"}, "values": {"MMSTA": ""},
-             "sources": {"MMSTA": "user"}}], sources=[HELP])
+             "sources": {"MMSTA": "user"}}], sources=[HELP], **more)
         self.decide()
         self.assertEqual(self.doc.start_fix()["title"], "Change Material (Initial Screen)")
+
+    def test_what_sap_remembers_is_emptied_without_asking(self):
+        start = self.sap.pages["MM02"]["start"]
+        start["controls"].append(ctxt("wnd[0]/usr/ctxtRMMG1-VKORG", "9999", "Sales Org."))
+        self.material_status()
+        own = {"MATNR": "1001", "WERKS": "P100"}
+        self.refused("NOT_IN_FIX", self.doc.fix_step, fill={"VKORG": ""}, then="enter")            # nothing approved beside it
+        self.refused("NOT_IN_FIX", self.doc.fix_step, fill={**own, "VKORG": "1000"}, then="enter")  # another value
+        self.refused("NOT_IN_FIX", self.doc.fix_step, fill={**own, "VKORG": ""}, then="save")
+        for change in {"title": "Change View: Details"}, {"screen": 1000}:
+            old = {k: start[k] for k in change}
+            start.update(change)
+            self.doc.fix_step("MM02")
+            self.refused("NOT_IN_FIX", self.doc.fix_step, fill={**own, "VKORG": ""}, then="enter")
+            start.update(old)
+        self.doc.fix_step("MM02")
+        with mock.patch("sapdoctor.fixes.WIDE", re.compile("MM02")):                              # as in a mass transaction
+            self.refused("NOT_IN_FIX", self.doc.fix_step, fill={**own, "VKORG": ""}, then="enter")
+        self.doc.fix_step(fill=own)
+        self.refused("NOT_IN_FIX", self.doc.fix_step, fill={"MATNR": ""}, then="enter")            # the fix wants a value there
+        seen = self.doc.fix_step(fill={**own, "VKORG": ""}, then="enter")
+        self.assertIn("1001 (Finished)", seen["title"])
+        self.refused("NOT_IN_FIX", self.doc.fix_step, fill={"MINBE": ""}, then="enter")            # real data of the material
+
+    def test_a_button_that_runs_something_keeps_the_question(self):
+        self.sap.pages["MM02"]["start"]["controls"].append(ctxt("wnd[0]/usr/ctxtRMMG1-VKORG", "9999", "Sales Org."))
+        self.material_status(buttons=[{"label": "Execute"}])
+        self.refused("NOT_IN_FIX", self.doc.fix_step, fill={"MATNR": "1001", "WERKS": "P100", "VKORG": ""}, then="enter")
+
+    def test_an_answer_to_a_question_does_not(self):
+        self.sap.pages["MM02"]["start"]["controls"].append(ctxt("wnd[0]/usr/ctxtRMMG1-VKORG", "9999", "Sales Org."))
+        self.material_status(buttons=[{"label": "Yes", "when": "change the status"}])
+        self.assertIn("Finished", self.doc.fix_step(fill={"MATNR": "1001", "WERKS": "P100", "VKORG": ""}, then="enter")["title"])
+        for code in "MM06", "XD05", "FK06", "MD01", "MRBR":
+            self.assertTrue(WIDE.match(code))
+        self.assertFalse(WIDE.match("ME11") or WIDE.match("MM02"))
+
+    def test_master_data(self):
+        """A material status on a tab of MM02, without a transport request."""
+        self.material_status()
         self.refused("NOT_IN_FIX", self.doc.fix_step, fill={"MATNR": "1002"})
         self.doc.fix_step(fill={"MATNR": "1001", "WERKS": "P100"}, then="enter")
         self.refused("NOT_IN_FIX", self.doc.fix_step, fill={"MINBE": "5"})

@@ -36,6 +36,9 @@ doctor_check_fix and propose by_hand.
   values show the pattern. Never guess a value: it comes from the user, or from evidence.
 - **other_values**: everything else that is typed. The view name in SM30 (field VIEWNAME), document numbers, selections. Name the
   field for values of one character.
+  SAP fills in what the user typed last on an initial screen, such as a material in ME11. If it does not belong to this case, empty the
+  field with then=enter in the same step as the approved values. This needs no approval of its own, except in mass transactions and in fixes with a button
+  that does something at once, such as Execute. There, name the blank field in other_values.
 - **buttons**: what does something at once (Release to Accounting, Post Goods Issue, Process, Delete), and the answers to SAP's
   questions, with words of the question: {"label": "Yes", "when": "release"}. Not needed: Save, New Entries, Position, Copy As,
   Details, Back, Continue.
