@@ -342,7 +342,7 @@ class WhileTheUserIsAway(Fixing):
 
 class ButtonsOfTheOutputScreen(Fixing):
     def test_only_those_that_show_something_are_free(self):
-        for label in ("Further data", "Communication method", "Processing log", "Determin.analysis"):
+        for label in ("Further data", "Communication method", "Processing log", "Determin.analysis", "Expand; enlarge", "Compress; reduce"):
             self.assertTrue(QUIET.match(label), label)
         for label in ("Repeat output", "Change output", "Delete (once)"):
             self.assertFalse(QUIET.match(label), label)

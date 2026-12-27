@@ -20,7 +20,7 @@ from .viewer import DISPLAY, VIEW_BUTTON
 QUIET = re.compile(
     r"^(new entries|other entry|position|choose( detail)?|(de)?select( all| block)?|undo( change)?|copy as|change|edit|maintain|"
     r"display ?(->|<->|/|to)? ?change|(goto )?overview|key combination|condition (information|supplements|records?)|combination|"
-    r"check|simulate|communication( method)?|further data|processing log|determin\. ?analysis|back|enter|customize|set filter|sort .*|more|table view|save variant)$", re.I)
+    r"check|simulate|communication( method)?|further data|processing log|determin\. ?analysis|back|enter|customize|set filter|sort .*|expand(; ?enlarge)?|compress(; ?reduce)?|more|table view|save variant)$", re.I)
 CONFIRMS = re.compile(r"^(continue|ok|enter|close|cancel|help|details?|(display )?long text|technical info(rmation)?|find.*|"
                       r"performance assistant|copy|choose|transfer|sort.*|print|filter.*|information|value list.*)( #\d+)?$", re.I)
 RISKY = re.compile(r"really|sure|delet|\bpost|releas|overwrit|\blos[et]|cancel|revers|irrevoc|\bsave\b", re.I)

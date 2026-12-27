@@ -12,6 +12,11 @@ part out only if the user wants to do it themselves.
 A changed header field often makes SAP ask about the items, with its own words on the buttons (Redetermine, Do not determine). Approve
 {"label": "Yes", "when": "a word of the question"} for it: Yes and No stand for the first and the second button.
 
+Make sure that the screen can do it before you propose. A field that a table shows can still take no input in its transaction, and a
+view can lack New Entries or Delete. Ask the user to open the entry and read it with doctor_look_at_screen: input, blank_inputs
+and takes_input name the fields that can be typed. If the field turns out to be closed during a fix, do not ask for one addition after another: stop with
+doctor_check_fix and propose by_hand.
+
 ## Which kind of fix
 
 | The cause | The fix |
@@ -97,6 +102,7 @@ first No only closes the question. Yes brings the same question back.
 | Transport request wanted | then=transport |
 | A question with Yes and No | Only a button that was approved. Otherwise doctor_extend_fix, with the words of the question |
 | A question that is a web page and cannot be read | Ask the user what it says, then doctor_extend_fix with these words |
+| A list of messages before the save goes on, such as a consistency check | Read them. An error: stop. Otherwise the approved Continue. Foresee it: {"label": "Continue", "when": "messages"} |
 | Information window with only Continue | Read it, then=enter |
 | Warning in the message line | Read it. then=enter goes on; tell the user if it matters |
 | Error in the message line | Nothing was saved. Correct what it names. The same error three times ends the fix |
