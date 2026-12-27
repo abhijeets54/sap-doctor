@@ -37,7 +37,7 @@ You do not need to know programming. Plan about 30 minutes for the first install
 | **SAP GUI for Windows** | You open SAP with *SAP Logon*, on this PC or in a remote desktop. SAP in a browser (Fiori, Web GUI) is not enough |
 | A **test, training or development system** | Do not start with a productive system |
 | Your **own SAP user** that may use transaction **SE16N** | Open SE16N in SAP and display table `T000`. If you see rows, it is fine. If not, ask your authorization team |
-| **Claude Desktop** with a Claude account | [Download it here](https://claude.ai/download) and sign in once. It does not have to be Claude: SAP Doctor also works with [other programs and models](#without-claude-desktop) |
+| **An AI** | The easiest and most tested one is **Claude Desktop** with a Claude account: [download it here](https://claude.ai/download) and sign in once. You can also use [another app, or your own key](#other-ai-apps-and-your-own-key) of OpenAI, Gemini, OpenRouter or another service |
 | The **permission of your company** | What SAP shows is sent to the AI model. Read [What protects your system](#what-protects-your-system) first |
 
 **Two words that come up often:**
@@ -143,11 +143,25 @@ folder that stays, such as `C:\Users\YourName`.
 
    Type the system ID, a slash and the client of your **test system**, for example `S4D/100`. You find both in SAP under *System, Status*, or
    at the bottom right of the SAP window. If you want SAP Doctor only to find causes and never to change anything, just press Enter.
-5. It asks you to quit Claude Desktop. Closing the window of Claude is not enough: right-click the Claude icon next to the clock (it may be behind the
-   small arrow **^**) and choose *Quit*. Then press Enter in the black window.
-6. With a remote desktop, the window also shows a **folder** and a **pairing code**. You need both in step 5, so leave the window open.
+5. It asks which AI you want to use:
 
-If you typed something wrong, double-click `setup.cmd` again. It asks the same questions, and your new answers replace the old ones.
+   ```
+   Which AI do you want to use?
+     1  Claude Desktop (the one that is tested most)
+     2  the ChatGPT desktop app or Codex
+     3  Cursor
+     4  Gemini CLI
+     5  another app that can start MCP servers on this PC, such as VS Code or LM Studio
+     6  no app: a key of Claude, OpenAI, Gemini, OpenRouter or another service, in SAP Doctor's own chat
+   ```
+
+   These steps go on with `1`. For the other numbers, read [Other AI apps and your own key](#other-ai-apps-and-your-own-key).
+6. It asks you to quit Claude Desktop. Closing the window of Claude is not enough: right-click the Claude icon next to the clock (it may be behind the
+   small arrow **^**) and choose *Quit*. Then press Enter in the black window.
+7. With a remote desktop, the window also shows a **folder** and a **pairing code**. You need both in step 5, so leave the window open.
+
+If you typed something wrong, or want to use another AI, double-click `setup.cmd` again. It asks the same questions, and your new answers replace the
+old ones.
 
 ### Step 5: Only with a remote desktop: start the worker
 
@@ -184,7 +198,7 @@ OK       Fixes           allowed in S4D/100 (...), after you approved each one
 OK       Approval        a window opens for every fix, and you decide there
 OK       Claude Desktop  connected. ...
 
-Everything works. Now ask Claude, for example: "Look at my SAP screen. What is wrong?"
+Everything works. Now ask your AI, for example: "Look at my SAP screen. What is wrong?"
 ```
 
 - `NOTE` is only information. For example, fixes are not allowed in this system.
@@ -255,10 +269,11 @@ You do not install anything again. After a restart of your PC:
 
 Three things it cannot protect you from:
 
-- What SAP shows is sent to the AI model you use, for example to Anthropic. Ask your company whether this is allowed. With `read_systems` and
+- What SAP shows is sent to the AI model you use, for example to Anthropic, OpenAI or Google. Free keys often allow the service to use what you send. Ask your company whether this is allowed. With `read_systems` and
   `blocked_tables` in the settings you decide what can be read. Passwords and card numbers are never read.
 - The assistant does the web search, not SAP Doctor. It is told to search only with SAP's own terms, never with your document numbers, names or
-  system IDs, and to give only pages that it found. SAP Doctor cannot check either, so open the page if a fix matters. To work without the web, set
+  system IDs, and to give only pages that it found. SAP Doctor cannot check
+  what an app searches, so open the page if a fix matters. In its own chat you see every search, and a page that no search found is refused. To work without the web, set
   `look_up = false` in the settings, and switch off the web search in Claude Desktop.
 - The approval stops the tools of SAP Doctor, not other programs on your PC. Do not give the same assistant access to your files or a terminal
   while you use it.
@@ -275,9 +290,9 @@ and type the command. `check.cmd` and `setup.cmd` do the same as the first two w
 
 | | |
 |---|---|
-| `sap-doctor setup` | The two questions again, and the entry in Claude Desktop |
+| `sap-doctor setup` | The questions again: where SAP runs, where fixes are allowed, which AI |
 | `sap-doctor check` | Is everything in place, from the settings to a table read in SAP? |
-| `sap-doctor chat` | Talk to SAP Doctor in the terminal |
+| `sap-doctor chat` | Talk to SAP Doctor in the terminal, with your own key. The same as `chat.cmd` |
 | `sap-doctor approve` | Read and decide a fix in the terminal |
 | `sap-doctor away` | Let it carry out fixes without asking for a few hours, in one test system and only for your own data. Closing the window ends it |
 | `sap-doctor look` | What an SAP window shows right now |
@@ -289,34 +304,52 @@ and type the command. `check.cmd` and `setup.cmd` do the same as the first two w
 
 All of them, also without an AI model, are in `sap-doctor --help`.
 
-## Without Claude Desktop
+## Other AI apps and your own key
 
-This part is for people who know the command line.
+The approval window and all rules that protect your system are the same with every AI. How good the diagnosis is depends on the model: it has to be
+good at using tools, and small models often are not. **Tested in a live SAP system: only Claude Desktop.** The others follow the documentation of
+each app and service, so please [report](https://github.com/abhijeets54/sap-doctor/issues) how it went.
 
-**With pip instead of the zip file:** `pip install git+https://github.com/abhijeets54/sap-doctor`, then `sap-doctor setup`.
+### Another app
 
-**Another program that uses MCP servers.** `sap-doctor setup --show-entry` shows what it needs.
+The app must be able to start an MCP server on your PC (also called *local* or *stdio*). Websites such as chatgpt.com or gemini.google.com and apps on a phone
+cannot do that, so they cannot reach your SAP.
 
-**The chat in the terminal**, with your own access to a model:
+| App | In the setup |
+|---|---|
+| ChatGPT desktop app, Codex | Type `2`. The setup connects it. Start the app again |
+| Cursor | Type `3`. The setup connects it. Start the app again |
+| Gemini CLI | Type `4`. The setup connects it. Start it again |
+| VS Code, LM Studio and others | Type `5`. The setup shows the text that you add to the settings of the app |
 
-```
-pip install anthropic
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-sap-doctor chat
-```
+Switch on the web search of the app, if it has one. Otherwise the approval window says that nothing was looked up.
 
-With the zip file, `sap-doctor chat` shows the exact command for your Python if the package is missing. The model is Claude Opus 5.6, which needs an
-account with 30-day data retention. Change it under `[chat]` in the settings. There you can also choose any service with the interface of OpenAI's chat completions, such as a model on your own computer:
+### Your own key
 
-```toml
-[chat]
-provider = "openai"
-address = "http://localhost:11434/v1"
-model = "the-name-of-your-model"
-```
+A key (*API key*) lets SAP Doctor's own chat use an AI model directly. The service sends you the bill, and it is separate from a subscription such as Claude
+Pro or ChatGPT Plus.
 
-The model has to be good at using tools. Small ones often are not. The chat searches the web only with Claude, where each search costs a little extra.
-With another service, the approval says that nothing was looked up.
+1. Double-click `setup.cmd` and answer the first two questions. Type `6` for the AI, then the number of your service. The setup shows the page where you get a key.
+2. Copy the key and paste it into the black window with a right-click. You do not see it while you paste. Press Enter.
+3. The setup tests the key and suggests a model. Press Enter to take it, or type another name.
+4. Double-click **`chat.cmd`** and ask, for example: *Look at my SAP screen. What is wrong?* A fix is shown in the same window, and you type YES or NO.
+
+| Service | Looks fixes up on the web | Good to know |
+|---|---|---|
+| Claude | Yes | Needs one more package. The setup shows the command |
+| OpenAI | Yes | |
+| Gemini | Yes, if your key allows Google Search | A free key allows only a few questions a day, too few for most repairs, and Google may use what you send. Never use it with real company data |
+| OpenRouter | Yes, for a small extra price | Many models with one key |
+| Other services, and models on your PC such as with Ollama | No | They need the interface of OpenAI's chat completions |
+
+On Windows, the key is stored so that only your Windows user can read it. If a service says that its limit of the minute is reached, the chat waits and
+goes on by itself.
+
+### For people who know the command line
+
+`pip install "sap-doctor[chat] @ git+https://github.com/abhijeets54/sap-doctor"`, then `sap-doctor setup`. `sap-doctor setup --show-entry` shows what a program needs to
+start the MCP server. Instead of a saved key, `key_from` under `[chat]` in the settings names an environment variable. For Claude, `ant auth login` works
+too ([quickstart](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). The suggested model, Claude Opus 5.6, needs an account with 30-day data retention.
 
 ## When something does not work
 
@@ -336,6 +369,8 @@ Double-click `check.cmd` first. It names the part that does not work.
 | The pairing code is lost, or *This code does not fit* | It is on your PC, in the file `pairing-code.txt` in the folder `.sap-doctor` of your user folder |
 | *Running scripts is disabled on this system* | Your company blocks PowerShell scripts. Ask your IT department; do not work around it |
 | SAP asks *A script is attempting to access SAP GUI* | Click *OK*. To stop the question, untick the notifications (step 2) |
+| *The service did not accept your key* | Double-click `setup.cmd` and paste the key again. Copy all of it, without spaces |
+| *The limit of your key is reached* | Free keys allow few questions. Try again tomorrow, choose a smaller model in `setup.cmd`, or use a paid key |
 | Claude does not know SAP Doctor | Quit Claude Desktop with its icon next to the clock, double-click `setup.cmd`, then start Claude Desktop. If it still does not work on a company account, ask your administrator whether local MCP servers are allowed |
 | *NOTHING LOOKED UP on the web* in the approval window | The assistant had no web search or found nothing. In Claude Desktop, click **+** and tick *Web search*. You can still approve the fix |
 | *All 6 SAP windows of this logon are open* | Close one. SAP Doctor needs one window for reading and one for a fix |

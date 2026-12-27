@@ -6,12 +6,13 @@ import time
 from . import __version__
 from .approval import window_possible
 from .errors import DoctorError
-from .install import claude_files, connected
+from .install import APPS, claude_files, connected
 from .link import connect
 from .memory import Memory
 from .plans import Planner
 from .reader import Reader
 from .sap import READING, Sap, place
+from .services import OTHER, SERVICES, key_for, which
 from .settings import RDP, Settings
 
 OK, NOTE, PROBLEM = "OK", "NOTE", "PROBLEM"
@@ -60,9 +61,21 @@ def around(settings: Settings):
         yield OK, "Approval", "you approve fixes in a terminal with: sap-doctor approve"
     else:
         yield OK, "Approval", "a window opens for every fix, and you decide there"
+    ready = [app.label for app in APPS.values() if app.connected(app.file())]
+    for label in ready:
+        yield OK, "AI app", f"connected to {label}"
+    try:
+        service = which(settings.chat)
+        if settings.chat and (key_for(settings.chat, settings.folder) or service == OTHER):
+            yield OK, "Own chat", f"{SERVICES[service].label}, model {settings.chat.get('model')}. Start it with: sap-doctor chat"
+            ready.append("chat")
+    except DoctorError as exc:
+        yield PROBLEM, "Own chat", str(exc)
     files = claude_files()
+    if ready and not (files and all(connected(f) for f in files)):
+        return
     if not files:
-        yield NOTE, "Claude Desktop", "not found on this PC. SAP Doctor also works with: sap-doctor chat"
+        yield NOTE, "Claude Desktop", "not found on this PC. SAP Doctor also works with other apps and with a key: run sap-doctor setup"
     elif all(connected(f) for f in files):
         yield OK, "Claude Desktop", "connected. After the setup, quit it completely and start it again once"
     else:
@@ -92,6 +105,6 @@ def check(settings: Settings, link=None, show=print) -> int:
         line(PROBLEM, "SAP", f"{exc} {ADVICE.get(exc.code, '')}")
     for step in around(settings):
         line(*step)
-    show("\nEverything works. Now ask Claude, for example: \"Look at my SAP screen. What is wrong?\"" if not problems else
+    show("\nEverything works. Now ask your AI, for example: \"Look at my SAP screen. What is wrong?\"" if not problems else
          f"\n{problems} problem{'s' if problems > 1 else ''} to solve. Then run  sap-doctor check  again.")
     return 1 if problems else 0

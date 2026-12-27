@@ -9,7 +9,7 @@ from . import __version__
 from .app import Doctor, filters_from
 from .approval import Approvals, in_terminal, in_window
 from .errors import DoctorError
-from .install import entry_text, setup
+from .install import CHOICES, entry_text, setup
 from .logs import KINDS
 from .settings import RDP, THIS_PC, Settings
 
@@ -27,13 +27,14 @@ def arguments() -> argparse.ArgumentParser:
                                                                 "approved the fix. Start with: sap-doctor setup")
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True, metavar="command")
-    p = sub.add_parser("setup", help="where SAP runs, where fixes are allowed, and the connection to Claude Desktop")
+    p = sub.add_parser("setup", help="where SAP runs, where fixes are allowed, and which AI you use")
     p.add_argument("--where", choices=[THIS_PC, RDP], default="", help="instead of the question")
     p.add_argument("--fixes-in", metavar="S4D/100,S4Q/200", help="instead of the question; \"\" for no system")
-    p.add_argument("--no-claude", action="store_true", help="leave Claude Desktop as it is")
+    p.add_argument("--ai", choices=[*CHOICES.values(), "none"], default="", help="instead of the question; none: leave all apps as they are")
+    p.add_argument("--no-claude", action="store_true", help="the same as --ai none")
     p.add_argument("--show-entry", action="store_true", help="only show what another program needs to start SAP Doctor")
     sub.add_parser("check", help="is everything in place, from the settings to a table read in SAP?")
-    sub.add_parser("chat", help="talk to SAP Doctor in this window, with your own model key and without Claude Desktop")
+    sub.add_parser("chat", help="talk to SAP Doctor in this window, with your own key of Claude, OpenAI, Gemini or another service")
     p = sub.add_parser("approve", help="read a fix, then approve or reject it")
     p.add_argument("fix", nargs="?", default="", help="leave out for the newest one")
     p.add_argument("--window", action="store_true", help="in a window instead of this terminal")
@@ -139,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(entry_text())
                     return 0
                 given = None if args.fixes_in is None else [s for s in args.fixes_in.replace(",", " ").split()]
-                return setup(args.where, given, not args.no_claude)
+                return setup(args.where, given, "none" if args.no_claude else args.ai)
             case "check":
                 from .check import check
                 return check(Settings.load())

@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path, PureWindowsPath
 from unittest import mock
@@ -15,7 +16,8 @@ from sapdoctor.approval import APPROVED, REJECTED, WAITING, Approvals, window_po
 from sapdoctor.audit import Audit
 from sapdoctor.check import check
 from sapdoctor.errors import ReadFailed, Refused
-from sapdoctor.settings import RDP, THIS_PC, Settings, write
+from sapdoctor.services import key_for, save_key
+from sapdoctor.settings import RDP, THIS_PC, Settings, write, write_chat
 from tests.company import world
 from tests.test_fixes import Fixing
 from tests.world import FakeLink
@@ -30,7 +32,8 @@ class Home(unittest.TestCase):
         self.tmp = Path(tmp.name)
         self.home = self.tmp / "home"
         env = mock.patch.dict(os.environ, {"SAP_DOCTOR_HOME": str(self.home), "APPDATA": str(self.tmp / "Roaming"),
-                                           "LOCALAPPDATA": str(self.tmp / "Local")})
+                                           "LOCALAPPDATA": str(self.tmp / "Local"), "HOME": str(self.tmp / "me"),
+                                           "USERPROFILE": str(self.tmp / "me"), "CODEX_HOME": ""})
         env.start()
         self.addCleanup(env.stop)
 
@@ -86,18 +89,18 @@ class Setup(Home):
         return lambda question: lines.pop(0)
 
     def test_on_this_pc(self):
-        code, text = self.said(install.setup, claude=False, ask=self.answers("3", "1", "s4d", "S4D/100, s4q/200"))
+        code, text = self.said(install.setup, ai="none", ask=self.answers("3", "1", "s4d", "S4D/100, s4q/200"))
         self.assertEqual(code, 0)
         self.assertIn("not a system and client", text)
         self.assertEqual(Settings.load().change_systems, ("S4D/100", "S4Q/200"))
         self.assertFalse((self.home / "rdp").exists())
 
     def test_over_rdp(self):
-        _, text = self.said(install.setup, claude=False, ask=self.answers("2", ""))
+        _, text = self.said(install.setup, ai="none", ask=self.answers("2", ""))
         code = (self.home / "pairing-code.txt").read_text(encoding="utf-8").strip()
         self.assertIn(code, text)
         self.assertTrue((self.home / "rdp" / "worker.ps1").exists())
-        _, again = self.said(install.setup, claude=False, ask=self.answers("", "none"))      # Enter keeps the answer
+        _, again = self.said(install.setup, ai="none", ask=self.answers("", "none"))      # Enter keeps the answer
         self.assertEqual((Settings.load().where, code in again), (RDP, True))
 
     def test_the_folder_as_the_remote_desktop_sees_it(self):
@@ -113,7 +116,7 @@ class Setup(Home):
         files = install.claude_files("win32")
         self.assertEqual(files, [old / install.CONFIG, store / install.CONFIG])
         with mock.patch.object(install, "claude_files", lambda: files):
-            _, text = self.said(install.setup, THIS_PC, [], ask=self.answers(""))
+            _, text = self.said(install.setup, THIS_PC, [], "claude", ask=self.answers(""))
             self.assertIn("Connected", text)
             for file in files:
                 data = json.loads(file.read_text(encoding="utf-8"))
@@ -122,7 +125,7 @@ class Setup(Home):
             self.assertEqual(data["mcpServers"]["other"], {"command": "x"})
             kept = list(old.glob("*.before-sap-doctor-*"))
             self.assertEqual(json.loads(kept[0].read_text(encoding="utf-8-sig")), other)
-            _, text = self.said(install.setup, THIS_PC, [], ask=self.answers())                 # nothing to ask or to change
+            _, text = self.said(install.setup, THIS_PC, [], "claude", ask=self.answers())                 # nothing to ask or to change
             self.assertIn("connected already", text)
 
     def test_a_broken_file_of_claude_stays_as_it_is(self):
@@ -132,6 +135,71 @@ class Setup(Home):
             with self.assertRaises(Refused):
                 install.connect_claude(file)
             self.assertEqual((file.read_text(encoding="utf-8"), install.connected(file)), (text, False))
+
+    def test_the_chatgpt_app(self):
+        file = install.codex_file()
+        file.parent.mkdir(parents=True)
+        old = 'model = "x"\n[mcp_servers.other]\ncommand = "y"'
+        file.write_text(old, encoding="utf-8")
+        _, text = self.said(install.setup, THIS_PC, [], ask=self.answers("9", "2", ""))
+        data = tomllib.loads(file.read_text(encoding="utf-8"))
+        own = data["mcp_servers"]["sap-doctor"]
+        self.assertEqual({k: own[k] for k in install.entry()}, install.entry())
+        self.assertEqual((data["model"], data["mcp_servers"]["other"]), ("x", {"command": "y"}))
+        self.assertEqual(next(file.parent.glob("*.before-sap-doctor-*")).read_text(encoding="utf-8"), old)
+        self.assertIn("web search", text)
+        self.assertIn("already", self.said(install.setup, THIS_PC, [], "chatgpt", ask=self.answers())[1])
+        for text, said in (("[mcp_servers.sap-doctor]\ncommand = 'old'\n", "Replace it"), ("[broken", "not valid")):
+            file.write_text(text, encoding="utf-8")
+            self.assertIn(said, self.said(install.setup, THIS_PC, [], "chatgpt", ask=self.answers(""))[1])
+            self.assertEqual(file.read_text(encoding="utf-8"), text)
+
+    def test_cursor_gemini_cli_and_every_other_app(self):
+        for name, folder, more in (("cursor", ".cursor/mcp.json", install.STDIO), ("gemini-cli", ".gemini/settings.json", {})):
+            self.said(install.setup, THIS_PC, [], name, ask=self.answers(""))
+            data = json.loads((Path.home() / folder).read_text(encoding="utf-8"))
+            self.assertEqual(data["mcpServers"]["sap-doctor"], {**more, **install.entry()})
+        _, text = self.said(install.setup, THIS_PC, [], ask=self.answers("5"))
+        self.assertIn('"servers"', text)
+
+    def test_a_key_for_the_own_chat(self):
+        asked = []
+
+        def models(service, address, key):
+            asked.append((service, address, key))
+            if key == "wrong":
+                raise ReadFailed("NO_ANSWER", "The service did not accept your key.")
+            return ["gemini-3.5-flash-lite", "gemini-3.8-flash", "other"]
+        keys = iter(["wrong", "\x16AIza-secret-key-1234 "])
+        with mock.patch.object(install, "models", models), mock.patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            _, text = self.said(install.setup, THIS_PC, [], ask=self.answers("6", "3", "", "lite", "gemini-3.5-flash-lite"),
+                                ask_hidden=lambda _: next(keys))
+            chat = Settings.load().chat
+            self.assertEqual((chat["provider"], chat["model"], key_for(chat, self.home)), ("gemini", "gemini-3.5-flash-lite", "AIza-secret-key-1234"))
+            self.assertNotIn("AIza", text)
+            self.assertNotIn("AIza", (self.home / "settings.toml").read_text(encoding="utf-8"))
+            self.assertEqual(key_for({**chat, "provider": "openai"}, self.home), "")              # never the key of another service
+            with mock.patch("sapdoctor.check.claude_files", lambda: []):
+                self.assertRegex(self.said(check, Settings.load(), FakeLink(world()))[1], r"OK +Own chat +Gemini")
+        self.assertEqual(asked[1], ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "AIza-secret-key-1234"))
+
+    def test_the_key_file_is_locked(self):
+        file = save_key(self.home, "openai", "sk-1234567890")
+        if sys.platform == "win32":
+            self.assertNotIn(b"sk-1234567890", file.read_bytes())
+        else:
+            self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "", "ANTHROPIC_API_KEY": "claude"}):
+            self.assertEqual(key_for({"provider": "openai", "key_from": "ANTHROPIC_API_KEY"}, self.home), "sk-1234567890")
+
+    def test_the_chat_settings_of_an_old_file(self):
+        self.home.mkdir()
+        file = self.home / "settings.toml"
+        file.write_text('[chat]\nprovider = "anthropic"   # mine\neffort = "low"\n[limits]\nrows = 50\n', encoding="utf-8")
+        write_chat(self.home, provider="other", address="http://localhost:1/v1")
+        text = file.read_text(encoding="utf-8")
+        self.assertIn('provider = "other"   # mine\neffort = "low"\n[limits]\nrows = 50\n', text)
+        self.assertEqual(Settings.load().chat["address"], "http://localhost:1/v1")
 
     def test_the_entry_starts_sap_doctor(self):
         entry = install.entry()

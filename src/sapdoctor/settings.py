@@ -109,14 +109,14 @@ look_up = true               # look every fix up on the web first, in SAP's docu
 rows = 200                   # most rows of one read
 reads_per_case = 60
 reads_per_diagnosis = 25
-answer_within_seconds = 45   # then the answer is "still working", and Claude asks again
+answer_within_seconds = 45   # then the answer is "still working", and the assistant asks again
 
-[chat]                       # only for "sap-doctor chat", which works without Claude Desktop
-provider = "anthropic"       # "anthropic", or "openai" for every service with the same interface, also local models
+[chat]                       # only for "sap-doctor chat", which works without another app
+provider = "anthropic"       # "anthropic", "openai", "gemini", "openrouter", or "other". The setup asks for it, and for the key
 model = "claude-opus-5-6"
 effort = "medium"            # how much Claude thinks: "low", "medium", "high"; "" for models without this setting
-key_from = "ANTHROPIC_API_KEY"   # the environment variable that holds the key
-address = ""                 # for "openai": such as "http://localhost:11434/v1"
+key_from = ""                # an environment variable that holds the key, instead of the key that you gave in the setup
+address = ""                 # for "other", a service with the interface of OpenAI: such as "http://localhost:11434/v1"
 """
 
 
@@ -135,4 +135,32 @@ def write(folder: Path, where: str, change: list[str]) -> Settings:
     if (found.where, found.change_systems) != (where, wanted):
         raise Refused("BAD_SETTINGS", f'{file} is written in another way. Put where = "{where}" under [sap] and systems = [{listed}] '
                                       "under [fixes] yourself.")
+    return found
+
+
+def write_chat(folder: Path, **values: str) -> Settings:
+    """The answers about the model, under [chat]. Every other line of the file stays as it is."""
+    file = folder / "settings.toml"
+    lines = (file.read_text(encoding="utf-8-sig") if file.exists() else TEMPLATE).splitlines()
+    heads = [i for i, line in enumerate(lines) if re.match(r"\s*\[", line)]
+    start = next((i for i in heads if re.match(r"\s*\[\s*chat\s*\]", lines[i])), None)
+    if start is None:
+        lines += ["", "[chat]"]
+        start = len(lines) - 1
+    end = next((i for i in heads if i > start), len(lines))
+    for name, value in values.items():
+        if not re.fullmatch(r"[^\"\\\x00-\x1f]*", value):
+            raise Refused("BAD_SETTINGS", f"{name} cannot hold quotation marks or a backslash.")
+        at = next((i for i in range(start + 1, end) if re.match(rf"\s*{name}\s*=", lines[i])), None)
+        if at is None:
+            lines.insert(start + 1, f'{name} = "{value}"')
+            end += 1
+        else:
+            lines[at] = re.sub(r'^(\s*\w+\s*=\s*)("[^"]*"|\'[^\']*\')', lambda m: f'{m[1]}"{value}"', lines[at])
+    folder.mkdir(parents=True, exist_ok=True)
+    file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    found = Settings.load(folder)
+    if any(found.chat.get(k) != v for k, v in values.items()):
+        raise Refused("BAD_SETTINGS", f"{file} is written in another way. Put these under [chat] yourself: "
+                                      + ", ".join(f'{k} = "{v}"' for k, v in values.items()))
     return found
