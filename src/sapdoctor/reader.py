@@ -44,11 +44,13 @@ class Reader:
 
     def _rows(self, table: str, wanted: dict, fields: list[str] | None, limit: int) -> Rows:
         limit = min(limit, HIT_LIMIT)
+        blank = [name for name, value in wanted.items() if value == ""]     # SE16N reads an empty input as "any value"
+        most = HIT_LIMIT if blank else limit
         given = [{"field": name, "low": value[0], "high": value[1]} if isinstance(value, tuple)
-                 else {"field": name, "low": value, "high": ""} for name, value in wanted.items()]
+                 else {"field": name, "low": value, "high": ""} for name, value in wanted.items() if value != ""]
         columns = list(dict.fromkeys([*fields, *wanted])) if fields else None
         out = self.sap.ask("table", transaction=self.sap.settings.table_transaction, table=table, filters=given,
-                           columns=columns, rows=limit, hits=min(limit + 1, HIT_LIMIT))
+                           columns=columns, rows=most, hits=min(most + 1, HIT_LIMIT))
         bar = self.sap.checked(out["screen"])["status"]
         if out["problem"]:
             raise self._reason(table, out, bar)
@@ -57,9 +59,12 @@ class Reader:
         if any("*" in value for value in rest.values()):
             raise ReadFailed("FILTER_LOCKED", f"This system does not search in {', '.join(rest)} of {table}.")
         rows = [r for r in rows if all(fits(r.get(k, ""), v) for k, v in rest.items())]
+        rows = [r for r in rows if not any((r.get(k) or "").strip() for k in blank)]
+        cut = len(rows) > limit
+        rows = rows[:limit]
         if fields:
-            rows = [{k: r[k] for k in [*fields, *(n for n in rest if n not in fields)]} for r in rows]
-        return Rows(table, wanted, rows, out["total"] > len(out["cells"]) or out["total"] >= out["limit"])
+            rows = [{k: r[k] for k in [*fields, *(n for n in [*rest, *blank] if n not in fields)]} for r in rows]
+        return Rows(table, wanted, rows, cut or out["total"] > len(out["cells"]) or out["total"] >= out["limit"])
 
     def _reason(self, table: str, out: dict, bar: dict) -> Exception:
         """Why SAP gave no rows, as an error that says what to do."""

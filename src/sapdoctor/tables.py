@@ -28,14 +28,13 @@ Filter = str | tuple[str, str]
 def plain(name: str, value) -> str:
     text = str(value if value is not None else "").strip()
     if not VALUE.match(text):
-        raise Refused("BAD_VALUE", f"{name}: '{text}' must be one exact value without wildcards. To find blank values, "
-                                   "leave this filter out and look at the rows.")
+        raise Refused("BAD_VALUE", f"{name}: '{text}' must be one exact value without wildcards, or '' for blank.")
     return text
 
 
 def check_request(table: str, filters: dict, fields: list[str] | None = None, also_blocked: tuple[str, ...] = (),
                   personnel: bool = False) -> tuple[str, dict[str, Filter]]:
-    """The table and its filters in one form: an exact value, or a (from, to) pair."""
+    """The table and its filters in one form: an exact value ('' for blank), or a (from, to) pair."""
     table = str(table or "").strip().upper()
     if not TABLE.match(table):
         raise Refused("BAD_TABLE", f"'{table}' is not a table name.")
@@ -55,7 +54,16 @@ def check_request(table: str, filters: dict, fields: list[str] | None = None, al
             if set(value) != {"from", "to"}:
                 raise Refused("BAD_VALUE", f"{name}: a range needs both 'from' and 'to'.")
             value = (value["from"], value["to"])
-        wanted[name] = tuple(plain(name, v) for v in value) if isinstance(value, (tuple, list)) else plain(name, value)
+        if isinstance(value, (tuple, list)):
+            wanted[name] = tuple(plain(name, v) for v in value)
+        else:
+            wanted[name] = plain(name, value) if str(value if value is not None else "").strip() else ""
+    if closed := [name for name, value in wanted.items() if value == "" and HIDDEN.search(name)]:
+        raise Refused("FIELD_NOT_ALLOWED", f"SAP Doctor never shows {closed[0]}.")
+    if not any(wanted.values()):
+        raise Refused("FILTER_REQUIRED", "A filter for blank values needs another filter with a value beside it.")
+    if fields is None and "" in wanted.values():
+        raise Refused("FIELDS_REQUIRED", "Name the fields to return when you search for blank values.")
     if fields is not None and not 0 < len(fields) <= 40:
         raise Refused("FIELDS_REQUIRED", "Name between 1 and 40 fields, or leave the fields out to get all of them.")
     for name in fields or []:
@@ -72,4 +80,4 @@ def shown(row: dict[str, str]) -> dict[str, str]:
 
 
 def filter_text(filters: dict[str, Filter]) -> str:
-    return ", ".join(f"{k}={v[0]}..{v[1]}" if isinstance(v, (tuple, list)) else f"{k}={v}" for k, v in filters.items())
+    return ", ".join(f"{k}={v[0]}..{v[1]}" if isinstance(v, (tuple, list)) else f"{k}={v or 'blank'}" for k, v in filters.items())

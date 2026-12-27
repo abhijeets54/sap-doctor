@@ -62,7 +62,7 @@ def values(description: str) -> dict:
     return {"type": "object", "description": description}
 
 
-FILTERS = values("Field to exact value, or to {\"from\": .., \"to\": ..}. Dates as 2026-12-24. No wildcards. At least one key field.")
+FILTERS = values("Field to exact value ('' for blank), or to {\"from\": .., \"to\": ..}. Dates as 2026-12-24. No wildcards. At least one key field.")
 FIELDS = listed(text(), "Fields to return; leave out for all fields of up to 10 rows")
 STATEMENT = schema({
     "evidence": text("Evidence id such as E4, or 'user' for an error the user reports"), "where": values("Which row: field to value"),

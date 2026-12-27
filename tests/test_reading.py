@@ -44,6 +44,19 @@ class Reading(SapTest):
         self.sap.closed.append("BKPF")
         self.assertEqual(self.read("BKPF", {"BUKRS": "1000"})["error"], "NOT_AUTHORIZED")
 
+    def test_blank_values(self):
+        """SE16N reads an empty input as "any value", so the rows are compared here."""
+        self.rows("WIDE")[6]["F30"] = self.rows("WIDE")[250]["F30"] = ""
+        got = self.read("WIDE", {"DOC": {"from": "1", "to": "300"}, "F30": ""}, ["DOC"])
+        self.assertEqual(([r["DOC"] for r in got["rows"]], got["complete"]), (["7", "251"], True))
+        self.assertIn("F30=blank", got["filters"])
+        self.assertEqual(self.read("WIDE", {"DOC": "8", "F30": ""}, ["DOC"])["rows_found"], 0)
+        long = self.read("WIDE", {"DOC": {"from": "1", "to": "300"}, "F02": ""}, ["DOC"])
+        self.assertEqual((long["rows_found"], long["complete"]), (200, False))
+        self.assertEqual(self.read("WIDE", {"F30": ""}, ["DOC"])["error"], "FILTER_REQUIRED")
+        self.assertEqual(self.read("WIDE", {"DOC": "7", "F30": ""})["error"], "FIELDS_REQUIRED")
+        self.assertEqual(self.read("WIDE", {"DOC": "7", "PASSWORD": ""}, ["DOC"])["error"], "FIELD_NOT_ALLOWED")
+
     def test_the_users_own_limits(self):
         self.doc = self.doctor(blocked_tables=("MARD",))
         self.assertEqual(self.read("MARD", {"MATNR": "1001"})["error"], "TABLE_NOT_ALLOWED")
