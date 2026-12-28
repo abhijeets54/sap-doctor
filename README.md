@@ -50,6 +50,8 @@ You do not need to know programming. Plan about 30 minutes for the first install
 
 Do the steps in this order. You do them only once.
 
+You use Claude Code in the terminal instead of Claude Desktop? Then start [here](#claude-code-also-inside-the-remote-desktop).
+
 [1 Python](#step-1-install-python) ·
 [2 Scripting in SAP](#step-2-allow-scripting-in-sap) ·
 [3 Download](#step-3-download-sap-doctor) ·
@@ -321,9 +323,33 @@ cannot do that, so they cannot reach your SAP.
 | ChatGPT desktop app, Codex | Type `2`. The setup connects it. Start the app again |
 | Cursor | Type `3`. The setup connects it. Start the app again |
 | Gemini CLI | Type `4`. The setup connects it. Start it again |
+| Claude Code | Type `5`, then follow [these steps](#claude-code-also-inside-the-remote-desktop) |
 | VS Code, LM Studio and others | Type `5`. The setup shows the text that you add to the settings of the app |
 
 Switch on the web search of the app, if it has one. Otherwise the approval window says that nothing was looked up.
+
+### Claude Code, also inside the remote desktop
+
+Claude Code is Claude in the terminal, such as PowerShell. If it runs on the same computer as SAP GUI, for example both in the remote desktop, you
+need no worker and no pairing code. **This way was not tested in a live SAP system yet.**
+
+Do everything on that computer, also where the guide says "on your PC, not in the remote desktop":
+
+1. Do [steps 1 to 3](#step-1-install-python) of the installation: Python, scripting in SAP, download.
+2. Log on to SAP and double-click `setup.cmd`. Type `1` (SAP GUI on this PC), then your test system, then `5` (another app).
+3. Open PowerShell and run this. Change the folder if yours is different:
+
+   ```
+   claude mcp add --scope user sap-doctor -- cmd /c C:\sap-doctor-main\sap-doctor.cmd serve
+   ```
+
+4. Double-click `check.cmd`. A `NOTE` about Claude Desktop is fine.
+5. Start `claude` and type `/mcp`. `sap-doctor` should be connected. Then ask: *Look at my SAP screen. What is wrong?*
+
+The approval window opens on the same computer, so keep the remote desktop open while SAP Doctor works.
+
+Claude Code can also run commands on this computer, and the approval of SAP Doctor does not cover them. Use a test system only, and do not let Claude
+Code run commands without asking you.
 
 ### Your own key
 
